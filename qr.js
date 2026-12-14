@@ -149,11 +149,12 @@ function acessarCodigoManual() {
 // Decide automaticamente: em campo → devolução; disponível → saída
 function abrirAcaoEquip(codigo) {
   const eq = equipamentos.find(e => e.codigo === codigo) || resolverCodigo(codigo);
-  if (!eq) { showToast(`Equipamento ${codigo} não cadastrado.`, true); return; }
+  if (!eq) { showToast(`Equipamento ${codigo} não cadastrado.`, true); retomarCamera(); return; }
   const rec = registroAberto(eq.codigo);
   if (rec) { abrirModalDevolucao(rec.id); return; }
   if (equipBloqueado(eq.codigo)) {
     showToast(`🔒 ${eq.codigo} bloqueado: calibração vencida em ${formatDate(eq.validade_calibracao)}.`, true);
+    retomarCamera();
     return;
   }
   abrirSaidaRapida(eq);
@@ -199,7 +200,13 @@ async function onQrLido(texto) {
   await pararCamera();
   if (navigator.vibrate) navigator.vibrate(120);
   const eq = resolverCodigo(texto);
-  if (!eq) { showToast(`QR lido ("${String(texto).slice(0, 40)}") não corresponde a nenhum equipamento.`, true); return; }
+  if (!eq) {
+    const os = lerDadosOS(texto);
+    if (os) { definirOsAtiva(os); showToast(`OS lida: ${textoProjetoOS(os)}. Agora leia o equipamento.`); retomarCamera(); return; }
+    showToast(`QR lido ("${String(texto).slice(0, 40)}") não corresponde a nenhum equipamento nem a uma OS.`, true);
+    retomarCamera();
+    return;
+  }
   showToast(`QR lido: ${eq.codigo}`);
   abrirAcaoEquip(eq.codigo);
 }
@@ -226,7 +233,9 @@ function abrirSaidaRapida(eq) {
   selResp.innerHTML = '<option value="">Quem está liberando...</option>' + opts.map(o => `<option value="${escHtml(o)}">${escHtml(o)}</option>`).join('');
 
   document.getElementById('sr-data').value = today();
-  document.getElementById('sr-projeto').value = '';
+  const os = osAtiva();
+  document.getElementById('sr-projeto').value = os ? textoProjetoOS(os) : '';
+  pararLeitorOsModal();
   document.getElementById('sr-check').checked = false;
   ['sr-tecnico', 'sr-issak', 'sr-projeto', 'sr-data'].forEach(id => document.getElementById(id).classList.remove('error-field'));
   document.getElementById('err-sr-check').style.display = 'none';
@@ -234,8 +243,11 @@ function abrirSaidaRapida(eq) {
 }
 
 function fecharSaidaRapida() {
+  const estavaAberto = document.getElementById('saida-rapida-overlay').classList.contains('open');
+  pararLeitorOsModal();
   document.getElementById('saida-rapida-overlay').classList.remove('open');
   saidaRapidaEquip = null;
+  if (estavaAberto) retomarCamera();
 }
 function closeSaidaRapida(e) { if (e.target === document.getElementById('saida-rapida-overlay')) fecharSaidaRapida(); }
 
@@ -367,7 +379,7 @@ function tratarDeepLink() {
   const cod = params.get('equip');
   const tab = params.get('tab');
   if (!cod && !tab) return;
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', location.pathname + (modoLeitor() ? '?modo=leitor' : ''));
   if (tab && document.getElementById('sec-' + tab)) setTab(tab);
   if (cod) { setTab('leitor'); abrirAcaoEquip(cod); }
 }
@@ -421,3 +433,140 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharSaidaRapida(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pararCamera(); });
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  QR Code da OS → preenche Projeto / cliente / local
+//  Formatos aceitos no QR:
+//    • Texto, uma informação por linha (ou separadas por ";"):
+//        OS: 1234
+//        Cliente: Empresa ABC
+//        Projeto: Monitoramento de águas subterrâneas
+//        Local: Poço PM-01
+//    • JSON: {"os":"1234","cliente":"Empresa ABC","projeto":"...","local":"..."}
+//    • Link com parâmetros: ...?os=1234&cliente=...&projeto=...&local=...
+// ══════════════════════════════════════════════════════════════════════════════
+const OS_CHAVES = {
+  os: 'os', 'o.s': 'os', 'ordem de servico': 'os', 'ordem de serviço': 'os', 'n os': 'os', 'nº os': 'os', 'numero os': 'os', 'número os': 'os',
+  cliente: 'cliente', empresa: 'cliente',
+  projeto: 'projeto', servico: 'projeto', 'serviço': 'projeto', escopo: 'projeto',
+  local: 'local', endereco: 'local', 'endereço': 'local', ponto: 'local', 'local da coleta': 'local', obra: 'local'
+};
+const OS_STORAGE = 'ellu-os-ativa';
+const OS_VALIDADE_MS = 12 * 3600 * 1000;   // OS lida fica ativa por 12 h
+
+function lerDadosOS(raw) {
+  const txt = String(raw || '').trim();
+  if (!txt) return null;
+  const out = {};
+  const put = (k, v) => {
+    const key = OS_CHAVES[String(k).trim().toLowerCase().replace(/\s+/g, ' ')];
+    v = String(v ?? '').trim();
+    if (key && v && !out[key]) out[key] = v;
+  };
+  try {
+    if (txt.startsWith('{')) { Object.entries(JSON.parse(txt)).forEach(([k, v]) => put(k, v)); }
+    else if (/^https?:\/\//i.test(txt)) { new URL(txt).searchParams.forEach((v, k) => put(k, v)); }
+    else { txt.split(/\r?\n|;|\|/).forEach(linha => { const m = linha.match(/^\s*([^:=]+?)\s*[:=]\s*(.+)$/); if (m) put(m[1], m[2]); }); }
+  } catch (_) { return null; }
+  if (!out.os && !out.cliente && !out.projeto) return null;
+  return out;
+}
+
+function textoProjetoOS(os) {
+  return [os.os && `OS ${os.os.replace(/^os\s*/i, '')}`, os.cliente, os.projeto, os.local].filter(Boolean).join(' — ');
+}
+
+function osAtiva() {
+  try {
+    const o = JSON.parse(localStorage.getItem(OS_STORAGE) || 'null');
+    if (o && Date.now() - o.lidaEm < OS_VALIDADE_MS) return o.dados;
+  } catch (_) {}
+  return null;
+}
+function definirOsAtiva(dados) {
+  try { localStorage.setItem(OS_STORAGE, JSON.stringify({ dados, lidaEm: Date.now() })); } catch (_) {}
+  renderOsAtiva();
+}
+function limparOsAtiva() {
+  try { localStorage.removeItem(OS_STORAGE); } catch (_) {}
+  renderOsAtiva();
+}
+function renderOsAtiva() {
+  const el = document.getElementById('os-ativa');
+  if (!el) return;
+  const os = osAtiva();
+  el.style.display = os ? 'flex' : 'none';
+  el.innerHTML = os ? `<span>🧾 <strong>OS ativa:</strong> ${escHtml(textoProjetoOS(os))}</span><button onclick="limparOsAtiva()">Trocar / limpar</button>` : '';
+}
+
+// Leitura do QR da OS dentro do modal de saída
+let qrOsModal = null, qrOsModalAtivo = false;
+async function lerOsNoModal() {
+  if (qrOsModalAtivo) { await pararLeitorOsModal(); return; }
+  if (typeof Html5Qrcode === 'undefined') { showToast('Leitor de QR indisponível.', true); return; }
+  await pararCamera();
+  const box = document.getElementById('sr-os-reader');
+  box.style.display = 'block';
+  try {
+    if (!qrOsModal) qrOsModal = new Html5Qrcode('sr-os-reader', { verbose: false });
+    await qrOsModal.start({ facingMode: 'environment' }, { fps: 10, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.75); return { width: s, height: s }; } },
+      async texto => {
+        const os = lerDadosOS(texto);
+        if (!os) { showToast('Este QR não tem dados de OS.', true); return; }
+        await pararLeitorOsModal();
+        if (navigator.vibrate) navigator.vibrate(120);
+        definirOsAtiva(os);
+        const inp = document.getElementById('sr-projeto');
+        inp.value = textoProjetoOS(os); inp.classList.remove('error-field');
+        showToast('Projeto preenchido pela OS.');
+      }, () => {});
+    qrOsModalAtivo = true;
+    document.getElementById('btn-sr-os').textContent = 'Fechar câmera';
+  } catch (err) {
+    console.error(err);
+    box.style.display = 'none';
+    showToast('Não foi possível abrir a câmera.', true);
+  }
+}
+async function pararLeitorOsModal() {
+  if (qrOsModal && qrOsModalAtivo) { try { await qrOsModal.stop(); qrOsModal.clear(); } catch (_) {} }
+  qrOsModalAtivo = false;
+  const box = document.getElementById('sr-os-reader'); if (box) box.style.display = 'none';
+  const btn = document.getElementById('btn-sr-os'); if (btn) btn.textContent = '📷 Ler QR da OS';
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  Modo "só leitor" (app dos técnicos)
+// ══════════════════════════════════════════════════════════════════════════════
+function modoLeitor() { return document.documentElement.classList.contains('modo-leitor'); }
+
+let retomandoCamera = false;
+function retomarCamera() {
+  if (!modoLeitor() || retomandoCamera) return;
+  retomandoCamera = true;
+  setTimeout(async () => {
+    const algumModal = document.querySelector('.modal-overlay.open');
+    if (!algumModal && !qrScannerAtivo && !document.hidden) { try { await toggleCamera(); } catch (_) {} }
+    retomandoCamera = false;
+  }, 600);
+}
+
+// Após devolver/cancelar a devolução, volta a câmera no modo leitor
+if (typeof fecharModal === 'function') {
+  const _fecharModalOriginal = fecharModal;
+  fecharModal = function () {
+    const estavaAberto = document.getElementById('modal-overlay').classList.contains('open');
+    _fecharModalOriginal();
+    if (estavaAberto) retomarCamera();
+  };
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  renderOsAtiva();
+  if (!modoLeitor()) return;
+  document.getElementById('app-titulo').textContent = 'Leitor de Entrada e Saída';
+  document.title = 'Leitor QR — Éllu Ambiental';
+  setTab('leitor');
+  retomarCamera();
+});

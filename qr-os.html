@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QR Code da OS — Éllu Ambiental</title>
+<meta name="theme-color" content="#2563eb" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --blue:#2563eb; --blue-dark:#1d4ed8; --green:#16a34a; --g50:#f8fafc; --g100:#f1f5f9; --g200:#e2e8f0; --g300:#cbd5e1; --g500:#64748b; --g700:#334155; --g900:#0f172a; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--g50); color: var(--g900); font-size: 14px; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--g200); margin-bottom: 16px; }
+  header .l { display: flex; align-items: center; gap: 12px; }
+  header img { height: 42px; }
+  h1 { font-size: 18px; }
+  .sub { font-size: 12px; color: var(--g500); }
+  a.back { color: var(--blue); text-decoration: none; font-weight: 600; font-size: 13px; }
+  .layout { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
+  .card { background: #fff; border: 1px solid var(--g200); border-radius: 14px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .ttl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--g500); margin-bottom: 10px; }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--g700); margin: 12px 0 4px; }
+  label:first-of-type { margin-top: 0; }
+  input, textarea { width: 100%; border: 1px solid var(--g300); border-radius: 8px; padding: 9px 10px; font: inherit; }
+  .row { display: grid; grid-template-columns: 140px 1fr; gap: 10px; }
+  .qrbox { background: #fff; border: 1px solid var(--g200); border-radius: 10px; padding: 14px; text-align: center; }
+  .qrbox canvas { width: 220px; height: 220px; image-rendering: pixelated; }
+  .resumo { font-size: 12px; color: var(--g700); margin-top: 8px; word-break: break-word; }
+  .btns { display: grid; gap: 8px; margin-top: 12px; }
+  .btn { border: 0; border-radius: 8px; padding: 11px 14px; font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--blue); color: #fff; } .btn.primary:hover { background: var(--blue-dark); }
+  .btn.sec { background: #fff; border: 1px solid var(--g300); color: var(--g700); }
+  .hint { font-size: 12px; color: var(--g500); line-height: 1.5; margin-top: 12px; }
+  pre { background: var(--g100); border-radius: 8px; padding: 10px; font-size: 12px; white-space: pre-wrap; margin-top: 6px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--g900); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } .row { grid-template-columns: 1fr; } }
+  @media print {
+    body { background: #fff; }
+    header, .form-card, .btns, .hint, .ttl { display: none !important; }
+    .layout { display: block; }
+    .card { border: 0; box-shadow: none; padding: 0; }
+    .qrbox { border: 0; display: inline-block; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="l">
+      <img src="logo.png" alt="Éllu Ambiental" onerror="this.remove()" />
+      <div>
+        <h1>QR Code da OS</h1>
+        <div class="sub">Coloque na Ordem de Serviço — o Leitor preenche o projeto automaticamente na saída</div>
+      </div>
+    </div>
+    <a class="back" href="./">← Voltar ao Controle de Equipamentos</a>
+  </header>
+
+  <div class="layout">
+    <div class="card form-card">
+      <div class="ttl">Dados da OS</div>
+      <div class="row">
+        <div><label for="os">Nº da OS *</label><input id="os" placeholder="Ex: 1234" /></div>
+        <div><label for="cliente">Cliente</label><input id="cliente" placeholder="Ex: Empresa ABC" /></div>
+      </div>
+      <label for="projeto">Projeto / serviço</label>
+      <input id="projeto" placeholder="Ex: Monitoramento de águas subterrâneas" />
+      <label for="local">Local / ponto de coleta</label>
+      <input id="local" placeholder="Ex: Unidade Jundiaí — Poços PM-01 a PM-06" />
+
+      <div class="hint">
+        <strong>Como funciona:</strong> no app (Leitor QR), leia primeiro o QR da OS e depois os equipamentos — todos saem com o projeto já preenchido.
+        Na tela de saída também há o botão <em>“📷 Ler QR da OS”</em>.<br><br>
+        <strong>Se a OS é gerada por outro sistema/planilha</strong>, basta gerar um QR com este texto (uma informação por linha):
+        <pre id="formato"></pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ttl">QR Code</div>
+      <div class="qrbox">
+        <canvas id="qr" width="220" height="220"></canvas>
+        <div class="resumo" id="resumo">Preencha o nº da OS.</div>
+      </div>
+      <div class="btns">
+        <button class="btn primary" onclick="copiar()">Copiar imagem (colar no Word/Excel)</button>
+        <button class="btn sec" onclick="baixar()">Baixar PNG</button>
+        <button class="btn sec" onclick="window.print()">Imprimir</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="qrcode-generator.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const CAMPOS = [['os', 'OS'], ['cliente', 'Cliente'], ['projeto', 'Projeto'], ['local', 'Local']];
+
+function textoQR() {
+  return CAMPOS.map(([id, rot]) => [rot, $(id).value.trim().replace(/[\r\n;|]+/g, ' ')])
+    .filter(([, v]) => v).map(([r, v]) => `${r}: ${v}`).join('\n');
+}
+
+function desenhar(canvas, txt, px) {
+  const q = qrcode(0, 'M'); q.addData(unescape(encodeURIComponent(txt))); q.make();   // UTF-8 (acentos)
+  const n = q.getModuleCount(), margem = 4, cel = Math.floor(px / (n + margem * 2)) || 1;
+  const tam = cel * (n + margem * 2);
+  canvas.width = canvas.height = tam;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, tam, tam); ctx.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) ctx.fillRect((c + margem) * cel, (r + margem) * cel, cel, cel);
+}
+
+function atualizar() {
+  const txt = textoQR();
+  $('formato').textContent = 'OS: 1234\nCliente: Empresa ABC\nProjeto: Monitoramento de águas subterrâneas\nLocal: Poço PM-01';
+  const cv = $('qr');
+  if (!$('os').value.trim()) {
+    cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+    $('resumo').textContent = 'Preencha o nº da OS.'; return;
+  }
+  desenhar(cv, txt, 440);
+  $('resumo').textContent = ['OS ' + $('os').value.trim(), $('cliente').value.trim(), $('projeto').value.trim(), $('local').value.trim()].filter(Boolean).join(' — ');
+}
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2600); }
+function pronto() { if (!$('os').value.trim()) { toast('Preencha o nº da OS.'); return false; } return true; }
+
+function canvasGrande() { const c = document.createElement('canvas'); desenhar(c, textoQR(), 600); return c; }
+
+async function copiar() {
+  if (!pronto()) return;
+  try {
+    const blob = await new Promise(r => canvasGrande().toBlob(r, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    toast('Imagem copiada — cole na OS (Ctrl+V).');
+  } catch (e) { console.error(e); toast('Seu navegador não permitiu copiar. Use "Baixar PNG".'); }
+}
+function baixar() {
+  if (!pronto()) return;
+  const a = document.createElement('a');
+  a.href = canvasGrande().toDataURL('image/png');
+  a.download = `QR_OS_${$('os').value.trim().replace(/[^\w-]+/g, '_')}.png`;
+  a.click();
+}
+
+CAMPOS.forEach(([id]) => $(id).addEventListener('input', atualizar));
+const p = new URLSearchParams(location.search);
+CAMPOS.forEach(([id]) => { if (p.get(id)) $(id).value = p.get(id); });
+atualizar();
+</script>
+</body>
+</html>

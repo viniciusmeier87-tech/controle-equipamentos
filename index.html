@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Controle de Equipamentos — Éllu Ambiental</title>
   <link rel="stylesheet" href="style.css" />
-  <link rel="manifest" href="manifest.json" />
+  <script>
+    // Modo "só leitor" (app dos técnicos): ./?modo=leitor usa outro manifesto e esconde o restante do sistema
+    (function () {
+      var leitor = new URLSearchParams(location.search).get('modo') === 'leitor';
+      if (leitor) document.documentElement.classList.add('modo-leitor');
+      document.write('<link rel="manifest" href="' + (leitor ? 'manifest-leitor.json' : 'manifest.json') + '" />');
+    })();
+  </script>
   <meta name="theme-color" content="#2563eb" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -21,7 +28,7 @@
     <div class="header-left">
       <img src="logo.png" alt="Éllu Ambiental" class="company-logo" />
       <div>
-        <h1>Controle de Equipamentos</h1>
+        <h1 id="app-titulo">Controle de Equipamentos</h1>
         <p class="subtitle">Sistema de entrada e saída · <span id="sync-time" class="sync-time"></span></p>
       </div>
       <button id="btn-instalar" class="btn primary small" style="display:none;" onclick="instalarApp()">📲 Instalar app</button>
@@ -92,7 +99,8 @@
         </div>
         <button id="btn-camera" class="btn primary small" onclick="toggleCamera()">Abrir câmera</button>
       </div>
-      <p class="card-hint">Aponte para a etiqueta do equipamento. Se estiver disponível abre a <strong>saída</strong>; se estiver em campo abre a <strong>devolução</strong>.</p>
+      <p class="card-hint">Aponte para a etiqueta do equipamento. Se estiver disponível abre a <strong>saída</strong>; se estiver em campo abre a <strong>devolução</strong>. Leia antes o <strong>QR da OS</strong> para preencher o projeto automaticamente.</p>
+      <div id="os-ativa" class="os-ativa" style="display:none;"></div>
       <div class="qr-area">
         <div id="qr-reader"></div>
         <div id="qr-placeholder" class="qr-placeholder">
@@ -104,8 +112,13 @@
         <input type="text" id="qr-manual" placeholder="Ou digite o código: MP-002, mp2, TB-015, VAP-01..." autocomplete="off" />
         <button class="btn primary" onclick="acessarCodigoManual()">Acessar</button>
       </div>
+      <div class="leitor-links">
+        <a href="./?modo=leitor" class="so-completo">📲 Abrir / instalar o app só do leitor (para técnicos)</a>
+        <a href="qr-os.html" class="so-completo">🧾 Gerar QR Code da OS</a>
+        <a href="./" class="so-leitor">Abrir sistema completo</a>
+      </div>
     </div>
-    <div class="card">
+    <div class="card" id="card-acesso-rapido">
       <div class="card-title-row">
         <div class="card-title" style="margin-bottom:0;">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -602,7 +615,11 @@
         </div>
         <div class="form-group full">
           <label for="sr-projeto">Projeto / cliente / local <span class="req">*</span></label>
-          <input type="text" id="sr-projeto" placeholder="Ex: Monitoramento águas subterrâneas — Cliente ABC" />
+          <div class="manual-row">
+            <input type="text" id="sr-projeto" placeholder="Ex: OS 1234 — Cliente ABC — Poço PM-01" />
+            <button type="button" class="btn secondary" id="btn-sr-os" onclick="lerOsNoModal()">📷 Ler QR da OS</button>
+          </div>
+          <div id="sr-os-reader" class="sr-os-reader" style="display:none;"></div>
         </div>
       </div>
       <div class="sr-check">
