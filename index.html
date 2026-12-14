@@ -7,9 +7,16 @@
   <link rel="stylesheet" href="style.css" />
   <script>
     // Modo "só leitor" (app dos técnicos): ./?modo=leitor usa outro manifesto e esconde o restante do sistema
+    // Sistema completo só com login de administrador; o leitor fica livre para os técnicos.
     (function () {
-      var leitor = new URLSearchParams(location.search).get('modo') === 'leitor';
+      var p = new URLSearchParams(location.search);
+      var leitor = p.get('modo') === 'leitor';
+      var admin = false;
+      try { var s = JSON.parse(localStorage.getItem('ellu-admin') || 'null'); admin = !!(s && s.ate > Date.now()); } catch (e) {}
+      // QR da etiqueta lido pela câmera comum do celular (?equip=) sem login → vai para o leitor
+      if (!leitor && !admin && p.get('equip')) { location.replace('?modo=leitor&equip=' + encodeURIComponent(p.get('equip'))); return; }
       if (leitor) document.documentElement.classList.add('modo-leitor');
+      else if (!admin) document.documentElement.classList.add('precisa-login');
       document.write('<link rel="manifest" href="' + (leitor ? 'manifest-leitor.json' : 'manifest.json') + '" />');
     })();
   </script>
@@ -23,6 +30,23 @@
 <div id="loading-bar" style="display:none;position:fixed;top:0;left:0;width:100%;height:3px;background:linear-gradient(90deg,#2563eb 0%,#60a5fa 50%,#2563eb 100%);background-size:200%;animation:loadbar 1.2s linear infinite;z-index:999;"></div>
 <style>@keyframes loadbar{0%{background-position:200% 0}100%{background-position:-200% 0}}</style>
 
+<!-- LOGIN ADMINISTRADOR (sistema completo) -->
+<div id="login-admin" class="login-admin">
+  <div class="login-card">
+    <img src="logo.png" alt="Éllu Ambiental" class="login-logo" onerror="this.remove()" />
+    <h2 id="login-titulo">Acesso do administrador</h2>
+    <p id="login-texto" class="login-texto">Carregando...</p>
+    <div id="login-form" style="display:none;">
+      <input type="password" id="login-senha" placeholder="Senha" autocomplete="current-password" />
+      <input type="password" id="login-senha2" placeholder="Repita a senha" autocomplete="new-password" style="display:none;" />
+      <label class="login-manter"><input type="checkbox" id="login-manter" /> Manter conectado neste computador (30 dias)</label>
+      <button class="btn primary" id="login-btn" onclick="entrarAdmin()">Entrar</button>
+      <div id="login-erro" class="modal-error" style="display:none;"></div>
+    </div>
+    <a href="./?modo=leitor" class="login-leitor">📷 Sou técnico — abrir o Leitor QR</a>
+  </div>
+</div>
+
 <div class="app">
   <header class="header">
     <div class="header-left">
@@ -32,6 +56,7 @@
         <p class="subtitle">Sistema de entrada e saída · <span id="sync-time" class="sync-time"></span></p>
       </div>
       <button id="btn-instalar" class="btn primary small" style="display:none;" onclick="instalarApp()">📲 Instalar app</button>
+      <button id="btn-sair-admin" class="btn secondary small so-admin" onclick="sairAdmin()" title="Encerrar sessão de administrador">🔒 Sair</button>
     </div>
     <nav class="tabs" role="tablist">
       <button class="tab active" role="tab" data-tab="dashboard" onclick="setTab('dashboard')">
@@ -115,7 +140,7 @@
       <div class="leitor-links">
         <a href="./?modo=leitor" class="so-completo">📲 Abrir / instalar o app só do leitor (para técnicos)</a>
         <a href="qr-os.html" class="so-completo">🧾 Gerar QR Code da OS</a>
-        <a href="./" class="so-leitor">Abrir sistema completo</a>
+
       </div>
     </div>
     <div class="card" id="card-acesso-rapido">
@@ -385,6 +410,22 @@
         </div>
         <div id="resp-list" class="cad-list"></div>
       </div>
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-title">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Administrador
+        </div>
+        <p class="card-hint">O sistema completo pede esta senha. O Leitor QR (técnicos) não pede senha.</p>
+        <div class="form-group" style="gap:8px;">
+          <input type="password" id="adm-atual" placeholder="Senha atual" autocomplete="current-password" />
+          <input type="password" id="adm-nova" placeholder="Nova senha (mín. 6 caracteres)" autocomplete="new-password" />
+          <input type="password" id="adm-nova2" placeholder="Repita a nova senha" autocomplete="new-password" />
+        </div>
+        <div class="btn-row" style="margin-top:10px;">
+          <button class="btn primary small" onclick="trocarSenhaAdmin()">Alterar senha</button>
+          <button class="btn secondary small" onclick="sairAdmin()">Sair deste computador</button>
+        </div>
+      </div>
     </div>
   </section>
 </div>
@@ -643,6 +684,7 @@
 <script src="qrcode-generator.js"></script>
 <script src="app.js"></script>
 <script src="qr.js"></script>
+<script src="admin.js"></script>
 <script>
   if ('serviceWorker' in navigator) {
     // Remove qualquer service worker antigo primeiro

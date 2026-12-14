@@ -84,7 +84,7 @@ h1 { font-size: 18px; font-weight: 600; color: var(--gray-900); line-height: 1.2
 .form-group.full { grid-column: 1 / -1; }
 label { font-size: 12px; font-weight: 600; color: var(--gray-600); letter-spacing: .02em; }
 
-input[type="text"], input[type="date"], select, textarea {
+input[type="text"], input[type="password"], input[type="date"], select, textarea {
   height: 38px; padding: 0 11px; font-size: 13px;
   border: 1px solid var(--gray-300); border-radius: var(--radius-sm);
   background: var(--gray-50); color: var(--gray-800); width: 100%;
@@ -256,6 +256,22 @@ textarea { height: auto; padding: 10px 11px; }
 
 
 /* ═══ Leitor QR · Acesso rápido · Etiquetas ═══ */
+/* Login do administrador */
+.login-admin { display: none; }
+.precisa-login .app, .precisa-login .modal-overlay { display: none !important; }
+.precisa-login .login-admin { display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 1rem; }
+.login-card { background: var(--gray-0); border: 1px solid var(--gray-200); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 2rem 1.75rem; width: 100%; max-width: 380px; text-align: center; display: flex; flex-direction: column; gap: 10px; }
+.login-logo { height: 52px; object-fit: contain; margin: 0 auto 4px; }
+.login-card h2 { font-size: 17px; color: var(--gray-900); }
+.login-texto { font-size: 13px; color: var(--gray-500); }
+#login-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+#login-form input[type=password] { width: 100%; height: 40px; border: 1px solid var(--gray-300); border-radius: var(--radius-sm); padding: 0 12px; font: inherit; }
+.login-manter { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--gray-600); cursor: pointer; }
+#login-btn { justify-content: center; padding: 11px; }
+.login-leitor { margin-top: 8px; font-size: 13px; color: var(--blue); text-decoration: none; font-weight: 600; }
+.so-admin { display: none; }
+html:not(.modo-leitor):not(.precisa-login) .so-admin { display: inline-flex; }
+
 /* Modo "só leitor" (app dos técnicos) */
 .modo-leitor .tabs, .modo-leitor #leitor-stats, .modo-leitor #card-acesso-rapido, .modo-leitor .so-completo { display: none !important; }
 .modo-leitor .section { display: none !important; }
