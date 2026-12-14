@@ -24,6 +24,24 @@ async function sbPatch(table, query, body) {
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
+// Tolera colunas novas ainda não criadas no Supabase (erro PGRST204):
+// remove a coluna desconhecida do corpo e tenta de novo.
+async function sbSafe(fn, body) {
+  let b = { ...body };
+  for (let i = 0; i < 5; i++) {
+    try { return await fn(b); }
+    catch (e) {
+      const m = String(e.message).match(/Could not find the '([^']+)' column/);
+      if (!m || !(m[1] in b)) throw e;
+      console.warn(`Coluna "${m[1]}" não existe no Supabase — rode a migração SQL. Salvando sem ela.`);
+      delete b[m[1]];
+    }
+  }
+  return fn(b);
+}
+const sbPostSafe  = (table, body)        => sbSafe(b => sbPost(table, b), body);
+const sbPatchSafe = (table, query, body) => sbSafe(b => sbPatch(table, query, b), body);
+
 async function sbDelete(table, query) {
   const r = await fetch(`${API(table)}?${query}`, { method: 'DELETE', headers: HEADERS });
   if (!r.ok) throw new Error(await r.text());
@@ -228,12 +246,14 @@ function renderActiveSection() {
   if (tab === 'dashboard') renderDashboard();
   if (tab === 'mrc')       renderMrcHistorico();
   if (tab === 'cadastro')  renderCadastros();
+  if (tab === 'leitor')    renderLeitor();
+  if (tab === 'etiquetas') renderEtiquetas();
 }
 
 function setTab(tab) {
-  const order = ['dashboard','saida','devolucao','historico','mrc','cadastro'];
-  document.querySelectorAll('.tab').forEach((el, i) => {
-    const active = order[i] === tab;
+  if (tab !== 'leitor' && typeof pararCamera === 'function') pararCamera();
+  document.querySelectorAll('.tab').forEach(el => {
+    const active = el.dataset.tab === tab;
     el.classList.toggle('active', active);
     el.setAttribute('aria-selected', active);
   });
@@ -256,7 +276,7 @@ async function loadAll(silent = false) {
       sbGet('padroes_mrc', 'order=created_at.desc')
     ]);
     records      = recs;
-    equipamentos = equips.map(e => ({ codigo: e.codigo, validade_calibracao: e.validade_calibracao || null }));
+    equipamentos = equips.map(e => ({ codigo: e.codigo, validade_calibracao: e.validade_calibracao || null, modelo: e.modelo || '', numero_serie: e.numero_serie || '' }));
     tecnicos     = tecns.map(t => t.nome);
     responsaveis = resps.map(r => r.nome);
     padroesMrc   = mrc;
@@ -264,6 +284,7 @@ async function loadAll(silent = false) {
     renderActiveSection();
     verificarNotificacoes();
     updateSyncIndicator();
+    if (typeof tratarDeepLink === 'function') tratarDeepLink();
   } catch(e) {
     if (!silent) showToast('Erro ao carregar dados. Verifique a conexão.', true);
     console.error(e);
@@ -388,29 +409,38 @@ async function registrarSaida() {
   if (!projeto) { erros.push('Projeto / local'); document.getElementById('s-projeto').classList.add('error-field'); }
   if (erros.length) { showToast('Preencha: ' + erros.join(', ') + '.', true); return; }
 
+  const ok = await criarRegistroSaida({ data, equip, tecnico, issak, projeto });
+  if (ok) limparFormSaida();
+}
+
+// Núcleo da saída — usado pela aba Saída e pelo Leitor QR / Acesso rápido
+async function criarRegistroSaida({ data, equip, tecnico, issak, projeto, checklist_saida = null }) {
   if (equipBloqueado(equip)) {
     const eq = equipamentos.find(e => e.codigo === equip);
     showToast(`🔒 ${equip} bloqueado: calibração vencida em ${formatDate(eq.validade_calibracao)}.`, true);
-    return;
+    return false;
   }
   const emUso = records.find(r => r.equipamento === equip && !r.data_retorno);
-  if (emUso) { showToast(`${equip} já está em uso por ${emUso.tecnico}.`, true); return; }
+  if (emUso) { showToast(`${equip} já está em uso por ${emUso.tecnico}.`, true); return false; }
 
   const eq = equipamentos.find(e => e.codigo === equip);
   if (eq && statusCalibracao(eq.validade_calibracao) === 'alerta') {
-    if (!confirm(`⚠️ ${equip}: calibração expira em breve (${calibracaoLabel(eq.validade_calibracao)}).\nDeseja registrar mesmo assim?`)) return;
+    if (!confirm(`⚠️ ${equip}: calibração expira em breve (${calibracaoLabel(eq.validade_calibracao)}).\nDeseja registrar mesmo assim?`)) return false;
   }
 
   setLoading(true);
+  let ok = false;
   try {
     const novo = { id: Date.now(), data_saida: data, data_retorno: null, equipamento: equip, tecnico, issak, projeto, ensaios: '', checklist: null };
-    const [saved] = await sbPost('registros', novo);
+    if (checklist_saida) novo.checklist_saida = checklist_saida;
+    const [saved] = await sbPostSafe('registros', novo);
     records.unshift(saved);
-    renderDashboard();
-    showToast(`Saída de ${equip} registrada.`);
-    limparFormSaida();
+    renderActiveSection();
+    showToast(`Saída de ${equip} registrada (${tecnico}).`);
+    ok = true;
   } catch(e) { showToast('Erro ao registrar saída.', true); console.error(e); }
   setLoading(false);
+  return ok;
 }
 
 function limparFormSaida() {
@@ -625,8 +655,7 @@ async function confirmarDevolucao() {
     });
     if (rec) { rec.data_retorno = dataRetorno; rec.ensaios = ensaiosTexto; rec.checklist = checklistStr; rec.responsavel_recebimento = respRecebimento; }
     fecharModal();
-    renderDashboard();
-    filtrarEmUso();
+    renderActiveSection();
     showToast(`${rec?.equipamento} devolvido com sucesso.`);
   } catch(e) { showToast('Erro ao registrar devolução.', true); console.error(e); }
   setLoading(false);
@@ -728,6 +757,7 @@ function renderEquipList() {
           <span class="cad-item-name">${e.codigo}</span>
           ${inUse ? '<span class="badge em-uso" style="font-size:10px;">Em uso</span>' : ''}
         </div>
+        ${e.modelo || e.numero_serie ? `<div style="font-size:11px;color:var(--gray-500);margin-top:2px;">${[e.modelo, e.numero_serie && 'S/N ' + e.numero_serie].filter(Boolean).join(' · ')}</div>` : ''}
         <div style="margin-top:4px;">${calibBadge}</div>
       </div>
       <div class="cad-actions">
@@ -939,14 +969,20 @@ async function addEquipamento() {
   const inp = document.getElementById('equip-input');
   const val = inp.value.trim().toUpperCase();
   const validade = document.getElementById('equip-validade').value || null;
+  const modelo = (document.getElementById('equip-modelo')?.value || '').trim();
+  const numero_serie = (document.getElementById('equip-serie')?.value || '').trim();
   if (!val) { inp.classList.add('error-field'); showToast('Digite o código do equipamento.', true); return; }
   if (equipamentos.find(e => e.codigo === val)) { showToast(`${val} já cadastrado.`, true); return; }
   setLoading(true);
   try {
-    await sbPost('equipamentos', { codigo: val, validade_calibracao: validade });
-    equipamentos.push({ codigo: val, validade_calibracao: validade });
+    const body = { codigo: val, validade_calibracao: validade };
+    if (modelo) body.modelo = modelo;
+    if (numero_serie) body.numero_serie = numero_serie;
+    await sbPostSafe('equipamentos', body);
+    equipamentos.push({ codigo: val, validade_calibracao: validade, modelo, numero_serie });
     refreshFormSelects(); renderEquipList();
     inp.value = ''; document.getElementById('equip-validade').value = ''; inp.classList.remove('error-field');
+    ['equip-modelo','equip-serie'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     showToast(`${val} adicionado.`);
   } catch(e) { showToast('Erro ao adicionar.', true); console.error(e); }
   setLoading(false);
@@ -1003,6 +1039,8 @@ function abrirEdicao(type, oldValue) {
     validadeRow.style.display = 'flex';
     const eq = equipamentos.find(e => e.codigo === oldValue);
     document.getElementById('edit-validade').value = eq?.validade_calibracao || '';
+    document.getElementById('edit-modelo').value = eq?.modelo || '';
+    document.getElementById('edit-serie').value = eq?.numero_serie || '';
   } else {
     validadeRow.style.display = 'none';
   }
@@ -1025,10 +1063,12 @@ async function confirmarEdicao() {
   try {
     if (type === 'equip') {
       if (equipamentos.find(e => e.codigo === newVal) && newVal !== oldValue) { showToast(`${newVal} já existe.`, true); setLoading(false); return; }
-      await sbPatch('equipamentos', `codigo=eq.${encodeURIComponent(oldValue)}`, { codigo: newVal, validade_calibracao: novaValidade });
+      const novoModelo = document.getElementById('edit-modelo').value.trim();
+      const novaSerie  = document.getElementById('edit-serie').value.trim();
+      await sbPatchSafe('equipamentos', `codigo=eq.${encodeURIComponent(oldValue)}`, { codigo: newVal, validade_calibracao: novaValidade, modelo: novoModelo || null, numero_serie: novaSerie || null });
       await sbPatch('registros', `equipamento=eq.${encodeURIComponent(oldValue)}`, { equipamento: newVal });
       const eq = equipamentos.find(e => e.codigo === oldValue);
-      if (eq) { eq.codigo = newVal; eq.validade_calibracao = novaValidade; }
+      if (eq) { eq.codigo = newVal; eq.validade_calibracao = novaValidade; eq.modelo = novoModelo; eq.numero_serie = novaSerie; }
       records.forEach(r => { if (r.equipamento === oldValue) r.equipamento = newVal; });
       refreshFormSelects(); renderEquipList(); renderDashboard();
     } else if (type === 'func') {

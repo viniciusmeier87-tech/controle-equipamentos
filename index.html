@@ -26,27 +26,35 @@
       </div>
     </div>
     <nav class="tabs" role="tablist">
-      <button class="tab active" role="tab" onclick="setTab('dashboard')">
+      <button class="tab active" role="tab" data-tab="dashboard" onclick="setTab('dashboard')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
         Painel
       </button>
-      <button class="tab" role="tab" onclick="setTab('saida')">
+      <button class="tab" role="tab" data-tab="leitor" onclick="setTab('leitor')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h2v2h-2zM19 19h2v2h-2zM15 19h2M19 15h2"/></svg>
+        Leitor QR
+      </button>
+      <button class="tab" role="tab" data-tab="saida" onclick="setTab('saida')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         Saída
       </button>
-      <button class="tab" role="tab" onclick="setTab('devolucao')">
+      <button class="tab" role="tab" data-tab="devolucao" onclick="setTab('devolucao')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
         Devolução
       </button>
-      <button class="tab" role="tab" onclick="setTab('historico')">
+      <button class="tab" role="tab" data-tab="historico" onclick="setTab('historico')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
         Histórico
       </button>
-      <button class="tab" role="tab" onclick="setTab('mrc')">
+      <button class="tab" role="tab" data-tab="mrc" onclick="setTab('mrc')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2v6.5L4.5 17a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L15 8.5V2"/><path d="M9 2h6"/><path d="M8.5 13h7"/></svg>
         Padrões MRC
       </button>
-      <button class="tab" role="tab" onclick="setTab('cadastro')">
+      <button class="tab" role="tab" data-tab="etiquetas" onclick="setTab('etiquetas')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        Etiquetas
+      </button>
+      <button class="tab" role="tab" data-tab="cadastro" onclick="setTab('cadastro')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         Cadastros
       </button>
@@ -69,6 +77,80 @@
         Equipamentos em uso
       </div>
       <div id="em-uso-list"></div>
+    </div>
+  </section>
+
+  <!-- LEITOR QR & ACESSO RÁPIDO -->
+  <section id="sec-leitor" class="section" role="tabpanel">
+    <div class="stats" id="leitor-stats"></div>
+    <div class="card">
+      <div class="card-title-row">
+        <div class="card-title" style="margin-bottom:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          Leitor de QR Code
+        </div>
+        <button id="btn-camera" class="btn primary small" onclick="toggleCamera()">Abrir câmera</button>
+      </div>
+      <p class="card-hint">Aponte para a etiqueta do equipamento. Se estiver disponível abre a <strong>saída</strong>; se estiver em campo abre a <strong>devolução</strong>.</p>
+      <div class="qr-area">
+        <div id="qr-reader"></div>
+        <div id="qr-placeholder" class="qr-placeholder">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h2v2h-2zM19 19h2v2h-2z"/></svg>
+          <span>Câmera desativada</span>
+        </div>
+      </div>
+      <div class="manual-row">
+        <input type="text" id="qr-manual" placeholder="Ou digite o código: MP-002, mp2, TB-015, VAP-01..." autocomplete="off" />
+        <button class="btn primary" onclick="acessarCodigoManual()">Acessar</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title-row">
+        <div class="card-title" style="margin-bottom:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Acesso rápido por equipamento
+        </div>
+        <div class="qa-legend">
+          <span><i class="dot disponivel"></i>Disponível</span>
+          <span><i class="dot campo"></i>Em campo</span>
+          <span><i class="dot atraso"></i>+5 dias</span>
+          <span><i class="dot vencido"></i>Calib. vencida</span>
+        </div>
+      </div>
+      <p class="card-hint">Clique no equipamento para registrar saída ou devolução sem usar a câmera.</p>
+      <div class="cat-chips" id="leitor-cats"></div>
+      <div class="qa-grid" id="leitor-grid"></div>
+    </div>
+  </section>
+
+  <!-- ETIQUETAS QR -->
+  <section id="sec-etiquetas" class="section" role="tabpanel">
+    <div class="card">
+      <div class="card-title-row">
+        <div class="card-title" style="margin-bottom:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2z"/><path d="M7 7h.01"/></svg>
+          Etiquetas patrimoniais com QR Code
+        </div>
+        <div class="etq-actions">
+          <select id="etq-tamanho" title="Tamanho da etiqueta">
+            <option value="pequena">Pequena 50×25 mm</option>
+            <option value="media" selected>Média 70×35 mm</option>
+            <option value="grande">Grande 90×45 mm</option>
+          </select>
+          <button class="btn primary small" onclick="imprimirSelecionadas()">Imprimir selecionadas (<span id="etq-count">0</span>)</button>
+        </div>
+      </div>
+      <p class="card-hint">O QR abre o app direto no equipamento (também funciona com a câmera comum do celular). Imprima e cole na maleta/equipamento.</p>
+      <div class="filter-row" style="margin-bottom:10px;">
+        <div class="search-bar" style="flex:1;min-width:200px;margin-bottom:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input type="text" id="etq-search" placeholder="Buscar código, modelo ou nº de série..." oninput="renderEtiquetas()" />
+        </div>
+        <button class="btn secondary small" onclick="selecionarEtqFiltradas(true)">Selecionar todas (filtro)</button>
+        <button class="btn secondary small" onclick="selecionarEtqFiltradas(false)">Limpar seleção</button>
+      </div>
+      <div class="cat-chips" id="etq-cats"></div>
+      <div class="etq-grid" id="etq-grid"></div>
     </div>
   </section>
 
@@ -252,6 +334,10 @@
         </div>
         <div class="cad-add-row">
           <input type="text" id="equip-input" placeholder="Código (ex: MP-023)" style="flex:1;" />
+        </div>
+        <div class="cad-add-row" style="margin-top:-4px;">
+          <input type="text" id="equip-modelo" placeholder="Modelo (opcional)" style="flex:1;min-width:0;" />
+          <input type="text" id="equip-serie" placeholder="Nº de série (opcional)" style="flex:1;min-width:0;" />
         </div>
         <div class="cad-add-row" style="margin-top:-4px;">
           <div class="form-group" style="flex:1;">
@@ -474,6 +560,10 @@
         <label for="edit-validade">Validade da calibração</label>
         <input type="date" id="edit-validade" />
         <span class="field-hint">Deixe em branco se não houver calibração registrada.</span>
+        <label for="edit-modelo" style="margin-top:10px;">Modelo</label>
+        <input type="text" id="edit-modelo" placeholder="Ex: Hanna HI98194" />
+        <label for="edit-serie" style="margin-top:10px;">Nº de série</label>
+        <input type="text" id="edit-serie" placeholder="Ex: 12345678" />
       </div>
     </div>
     <div class="modal-footer">
@@ -483,10 +573,57 @@
   </div>
 </div>
 
+<!-- MODAL SAÍDA RÁPIDA (Leitor QR / Acesso rápido) -->
+<div id="saida-rapida-overlay" class="modal-overlay" onclick="closeSaidaRapida(event)">
+  <div class="modal modal-lg" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <h2>Registrar saída para campo</h2>
+      <button class="modal-close" onclick="fecharSaidaRapida()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-equip" id="sr-equip-info"></div>
+      <div id="sr-alerta" class="sr-alerta" style="display:none;"></div>
+      <div class="form-grid" style="margin-top:1rem;">
+        <div class="form-group">
+          <label for="sr-tecnico">Técnico responsável <span class="req">*</span></label>
+          <select id="sr-tecnico"></select>
+        </div>
+        <div class="form-group">
+          <label for="sr-issak">Responsável pela liberação <span class="req">*</span></label>
+          <select id="sr-issak"></select>
+        </div>
+        <div class="form-group">
+          <label for="sr-data">Data de saída <span class="req">*</span></label>
+          <input type="date" id="sr-data" />
+        </div>
+        <div class="form-group full">
+          <label for="sr-projeto">Projeto / cliente / local <span class="req">*</span></label>
+          <input type="text" id="sr-projeto" placeholder="Ex: Monitoramento águas subterrâneas — Cliente ABC" />
+        </div>
+      </div>
+      <div class="sr-check">
+        <div class="checklist-title" style="margin-bottom:6px;">Checklist pré-campo obrigatório</div>
+        <label><input type="checkbox" id="sr-check" onchange="document.getElementById('err-sr-check').style.display='none'" />
+          Maleta conferida: equipamento ligando, sonda/cubetas íntegras, soluções padrão e bateria OK.</label>
+        <div class="modal-error" id="err-sr-check" style="display:none;">Confirme o checklist pré-campo.</div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn secondary" onclick="fecharSaidaRapida()">Cancelar</button>
+      <button class="btn primary" onclick="confirmarSaidaRapida()">Confirmar saída</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="lib/html5-qrcode.min.js"></script>
+<script src="lib/qrcode-generator.js"></script>
 <script src="app.js"></script>
+<script src="qr.js"></script>
 <script>
   if ('serviceWorker' in navigator) {
     // Remove qualquer service worker antigo primeiro
