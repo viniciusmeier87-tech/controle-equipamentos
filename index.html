@@ -124,7 +124,7 @@
         </div>
         <button id="btn-camera" class="btn primary small" onclick="toggleCamera()">Abrir câmera</button>
       </div>
-      <p class="card-hint">Aponte para a etiqueta do equipamento. Se estiver disponível abre a <strong>saída</strong>; se estiver em campo abre a <strong>devolução</strong>. Leia antes o <strong>QR da OS</strong> para preencher o projeto automaticamente.</p>
+      <p class="card-hint">Aponte para a etiqueta do equipamento. Se estiver disponível abre a <strong>saída</strong>; se estiver em campo abre a <strong>devolução</strong>. <strong>Para dar saída é obrigatório ler o QR da OS do cliente.</strong></p>
       <div id="os-ativa" class="os-ativa" style="display:none;"></div>
       <div class="qr-area">
         <div id="qr-reader"></div>
@@ -655,11 +655,12 @@
           <input type="date" id="sr-data" />
         </div>
         <div class="form-group full">
-          <label for="sr-projeto">Projeto / cliente / local <span class="req">*</span></label>
+          <label for="sr-projeto">Cliente / OS — pelo QR da OS <span class="req">*</span></label>
           <div class="manual-row">
-            <input type="text" id="sr-projeto" placeholder="Ex: OS 1234 — Cliente ABC — Poço PM-01" />
+            <input type="text" id="sr-projeto" placeholder="Leia o QR da OS do cliente (obrigatório)" readonly />
             <button type="button" class="btn secondary" id="btn-sr-os" onclick="lerOsNoModal()">📷 Ler QR da OS</button>
           </div>
+          <div id="sr-os-info" class="sr-os-info"></div>
           <div id="sr-os-reader" class="sr-os-reader" style="display:none;"></div>
         </div>
       </div>

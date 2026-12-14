@@ -233,13 +233,13 @@ function abrirSaidaRapida(eq) {
   selResp.innerHTML = '<option value="">Quem está liberando...</option>' + opts.map(o => `<option value="${escHtml(o)}">${escHtml(o)}</option>`).join('');
 
   document.getElementById('sr-data').value = today();
-  const os = osAtiva();
-  document.getElementById('sr-projeto').value = os ? textoProjetoOS(os) : '';
   pararLeitorOsModal();
+  atualizarOsNoModal();
   document.getElementById('sr-check').checked = false;
   ['sr-tecnico', 'sr-issak', 'sr-projeto', 'sr-data'].forEach(id => document.getElementById(id).classList.remove('error-field'));
   document.getElementById('err-sr-check').style.display = 'none';
   document.getElementById('saida-rapida-overlay').classList.add('open');
+  if (!osAtiva()) setTimeout(() => { if (saidaRapidaEquip && !osAtiva()) lerOsNoModal(); }, 350);
 }
 
 function fecharSaidaRapida() {
@@ -255,17 +255,19 @@ async function confirmarSaidaRapida() {
   const data    = document.getElementById('sr-data').value;
   const tecnico = document.getElementById('sr-tecnico').value;
   const issak   = document.getElementById('sr-issak').value;
-  const projeto = document.getElementById('sr-projeto').value.trim();
+  const os      = osAtiva();
+  const projeto = os ? textoProjetoOS(os) : '';
   const check   = document.getElementById('sr-check').checked;
 
   const faltando = [];
-  [['sr-data', data, 'Data'], ['sr-tecnico', tecnico, 'Técnico'], ['sr-issak', issak, 'Responsável pela liberação'], ['sr-projeto', projeto, 'Projeto / local']]
+  [['sr-data', data, 'Data'], ['sr-tecnico', tecnico, 'Técnico'], ['sr-issak', issak, 'Responsável pela liberação'], ['sr-projeto', projeto, 'QR da OS do cliente']]
     .forEach(([id, v, label]) => {
       document.getElementById(id).classList.toggle('error-field', !v);
       if (!v) faltando.push(label);
     });
   document.getElementById('err-sr-check').style.display = check ? 'none' : 'block';
   if (!check) faltando.push('Checklist pré-campo');
+  if (!os) { showToast('Saída bloqueada: leia o QR da OS do cliente.', true); return; }
   if (faltando.length) { showToast('Preencha: ' + faltando.join(', ') + '.', true); return; }
 
   const checklistSaida = `Maleta conferida (equipamento ligando, sonda/cubetas íntegras, soluções padrão e bateria OK) — ${new Date().toLocaleString('pt-BR')}`;
@@ -477,12 +479,30 @@ function textoProjetoOS(os) {
   return [os.os && `OS ${os.os.replace(/^os\s*/i, '')}`, os.cliente, os.projeto, os.local].filter(Boolean).join(' — ');
 }
 
-function osAtiva() {
+function osAtivaRegistro() {
   try {
     const o = JSON.parse(localStorage.getItem(OS_STORAGE) || 'null');
-    if (o && Date.now() - o.lidaEm < OS_VALIDADE_MS) return o.dados;
+    if (o && Date.now() - o.lidaEm < OS_VALIDADE_MS) return o;
   } catch (_) {}
   return null;
+}
+function osAtiva() { const o = osAtivaRegistro(); return o ? o.dados : null; }
+
+// Campo do modal de saída: só aceita dados vindos do QR da OS (obrigatório)
+function atualizarOsNoModal() {
+  const o = osAtivaRegistro();
+  const inp = document.getElementById('sr-projeto');
+  const info = document.getElementById('sr-os-info');
+  if (!inp) return;
+  inp.value = o ? textoProjetoOS(o.dados) : '';
+  inp.classList.toggle('error-field', false);
+  inp.classList.toggle('os-ok', !!o);
+  if (info) info.innerHTML = o
+    ? `✓ OS lida às ${new Date(o.lidaEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Se for outro cliente, toque em “Ler QR da OS” de novo.`
+    : '⚠️ Saída bloqueada até ler o QR da OS do cliente.';
+  if (info) info.className = 'sr-os-info ' + (o ? 'ok' : 'pendente');
+  const btn = document.querySelector('#saida-rapida-overlay .modal-footer .btn.primary');
+  if (btn) btn.disabled = !o;
 }
 function definirOsAtiva(dados) {
   try { localStorage.setItem(OS_STORAGE, JSON.stringify({ dados, lidaEm: Date.now() })); } catch (_) {}
@@ -491,6 +511,7 @@ function definirOsAtiva(dados) {
 function limparOsAtiva() {
   try { localStorage.removeItem(OS_STORAGE); } catch (_) {}
   renderOsAtiva();
+  atualizarOsNoModal();
 }
 function renderOsAtiva() {
   const el = document.getElementById('os-ativa');
@@ -517,9 +538,8 @@ async function lerOsNoModal() {
         await pararLeitorOsModal();
         if (navigator.vibrate) navigator.vibrate(120);
         definirOsAtiva(os);
-        const inp = document.getElementById('sr-projeto');
-        inp.value = textoProjetoOS(os); inp.classList.remove('error-field');
-        showToast('Projeto preenchido pela OS.');
+        atualizarOsNoModal();
+        showToast('OS do cliente lida — saída liberada.');
       }, () => {});
     qrOsModalAtivo = true;
     document.getElementById('btn-sr-os').textContent = 'Fechar câmera';

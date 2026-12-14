@@ -359,3 +359,11 @@ html:not(.modo-leitor):not(.precisa-login) .so-admin { display: inline-flex; }
   .manual-row { flex-direction: column; }
 }
 #sr-projeto { font-family: inherit; }
+
+/* QR da OS obrigatório na saída */
+#sr-projeto[readonly] { background: var(--gray-50); cursor: default; }
+#sr-projeto.os-ok { background: var(--green-light); border-color: #86efac; color: #14532d; font-weight: 600; }
+.sr-os-info { font-size: 12px; margin-top: 6px; font-weight: 600; }
+.sr-os-info.ok { color: var(--green); }
+.sr-os-info.pendente { color: var(--red); }
+#saida-rapida-overlay .modal-footer .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
