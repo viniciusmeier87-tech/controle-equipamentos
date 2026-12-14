@@ -365,10 +365,54 @@ function tratarDeepLink() {
   deepLinkTratado = true;
   const params = new URLSearchParams(location.search);
   const cod = params.get('equip');
-  if (!cod) return;
+  const tab = params.get('tab');
+  if (!cod && !tab) return;
   history.replaceState(null, '', location.pathname);
-  setTab('leitor');
-  abrirAcaoEquip(cod);
+  if (tab && document.getElementById('sec-' + tab)) setTab(tab);
+  if (cod) { setTab('leitor'); abrirAcaoEquip(cod); }
+}
+
+// Abre a página dedicada de impressão já com as etiquetas selecionadas
+function abrirImpressoraQr() {
+  const lista = [...etqSelecionadas].join(',');
+  location.href = 'imprimir-qr.html' + (lista ? '?equip=' + encodeURIComponent(lista) : '');
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  Instalar como aplicativo (Android/PC: prompt nativo · iPhone: instruções)
+// ══════════════════════════════════════════════════════════════════════════════
+let promptInstalacao = null;
+const appInstalado = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  promptInstalacao = e;
+  const b = document.getElementById('btn-instalar');
+  if (b) b.style.display = 'inline-flex';
+});
+window.addEventListener('appinstalled', () => {
+  promptInstalacao = null;
+  const b = document.getElementById('btn-instalar');
+  if (b) b.style.display = 'none';
+  showToast('App instalado! Procure "Éllu Equip." na tela inicial.');
+});
+document.addEventListener('DOMContentLoaded', () => {
+  if (isIOS() && !appInstalado()) document.getElementById('btn-instalar').style.display = 'inline-flex';
+});
+
+async function instalarApp() {
+  if (promptInstalacao) {
+    promptInstalacao.prompt();
+    await promptInstalacao.userChoice;
+    promptInstalacao = null;
+    return;
+  }
+  if (isIOS()) {
+    alert('Para instalar no iPhone/iPad:\n\n1. Abra este site no Safari\n2. Toque em Compartilhar (quadrado com seta)\n3. Escolha "Adicionar à Tela de Início"');
+  } else {
+    alert('No menu do navegador (⋮), escolha "Instalar app" ou "Adicionar à tela inicial".');
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

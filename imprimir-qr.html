@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Impressora de QR Code — Éllu Ambiental</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#2563eb" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --blue:#2563eb; --blue-dark:#1d4ed8; --blue-light:#dbeafe; --green:#16a34a; --red:#dc2626;
+    --g50:#f8fafc; --g100:#f1f5f9; --g200:#e2e8f0; --g300:#cbd5e1; --g400:#94a3b8; --g500:#64748b; --g700:#334155; --g900:#0f172a;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--g50); color: var(--g900); font-size: 14px; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--g200); margin-bottom: 16px; }
+  header .l { display: flex; align-items: center; gap: 12px; }
+  header img { height: 42px; }
+  h1 { font-size: 18px; }
+  .sub { font-size: 12px; color: var(--g500); }
+  a.back { color: var(--blue); text-decoration: none; font-weight: 600; font-size: 13px; }
+  .layout { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
+  .card { background: #fff; border: 1px solid var(--g200); border-radius: 14px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .card + .card { margin-top: 12px; }
+  .ttl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--g500); margin-bottom: 10px; }
+  label.f { display: block; font-size: 12px; font-weight: 600; color: var(--g700); margin: 10px 0 4px; }
+  input[type=text], input[type=number], select { width: 100%; height: 36px; border: 1px solid var(--g300); border-radius: 8px; padding: 0 10px; font: inherit; background: #fff; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; min-width: 0; }
+  .seg { display: flex; background: var(--g100); border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; border: 0; background: transparent; padding: 8px 6px; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 600; color: var(--g500); cursor: pointer; }
+  .seg button.on { background: #fff; color: var(--g900); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 8px; cursor: pointer; }
+  .chk input { width: 16px; height: 16px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 8px; padding: 10px 16px; font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--blue); color: #fff; } .btn.primary:hover { background: var(--blue-dark); }
+  .btn.sec { background: #fff; border: 1px solid var(--g300); color: var(--g700); }
+  .btn.block { width: 100%; margin-top: 14px; padding: 13px; font-size: 14px; }
+  .hint { font-size: 11px; color: var(--g500); margin-top: 6px; line-height: 1.45; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .chip { border: 1px solid var(--g200); background: #fff; border-radius: 20px; padding: 5px 11px; font: inherit; font-size: 12px; font-weight: 600; color: var(--g700); cursor: pointer; }
+  .chip.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .list { max-height: 340px; overflow-y: auto; border: 1px solid var(--g200); border-radius: 10px; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--g100); cursor: pointer; font-size: 13px; }
+  .item:last-child { border-bottom: 0; }
+  .item:hover { background: var(--g50); }
+  .item input { width: 16px; height: 16px; }
+  .item code { font-weight: 700; font-family: ui-monospace, 'Courier New', monospace; }
+  .item span { color: var(--g500); font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .listbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px; color: var(--g500); }
+  .listbar button { background: none; border: 0; color: var(--blue); font-weight: 600; cursor: pointer; font: inherit; font-size: 12px; }
+  .preview-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; flex-wrap: wrap; }
+  .preview { background: var(--g100); border-radius: 10px; padding: 14px; min-height: 300px; overflow: auto; }
+  .empty { text-align: center; color: var(--g400); padding: 60px 10px; }
+  .status { font-size: 12px; color: var(--g500); }
+  .err { color: var(--red); }
+
+  /* ── Etiqueta ── */
+  .sheet { display: flex; flex-wrap: wrap; gap: var(--gap, 3mm); }
+  .lbl { width: var(--w); height: var(--h); background: #fff; border: .3mm dashed var(--g400); border-radius: 1.5mm; padding: var(--pad); display: flex; align-items: center; gap: var(--pad); overflow: hidden; color: #000; }
+  .lbl.vert { flex-direction: column; justify-content: center; text-align: center; }
+  .lbl .qr { width: var(--qr); height: var(--qr); flex-shrink: 0; }
+  .lbl .qr svg { width: 100%; height: 100%; display: block; }
+  .lbl .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: .5mm; }
+  .lbl.vert .tx { flex: 0 0 auto; width: 100%; align-items: center; }
+  .lbl .logo { max-height: calc(var(--h) * .18); max-width: 100%; object-fit: contain; align-self: flex-start; }
+  .lbl.vert .logo { align-self: center; }
+  .lbl .cat { font-size: var(--fs-s); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #333; line-height: 1.1; }
+  .lbl .code { font-family: 'Courier New', monospace; font-weight: 700; font-size: var(--fs-c); line-height: 1.05; white-space: nowrap; }
+  .lbl .meta, .lbl .foot { font-size: var(--fs-s); color: #333; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+
+  /* ── Impressão ── */
+  #print-area { display: none; }
+  @media print {
+    body { background: #fff; }
+    .wrap { display: none !important; }
+    #print-area { display: block; }
+    #print-area .lbl { border-color: transparent; }
+    #print-area.a4 .lbl { border-color: #ccc; }
+    #print-area.rolo .sheet { display: block; }
+    #print-area.rolo .lbl { page-break-after: always; break-after: page; border: 0; border-radius: 0; }
+    #print-area.rolo .lbl:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+<style id="page-style"></style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="l">
+      <img src="logo.png" alt="Éllu Ambiental" onerror="this.remove()" />
+      <div>
+        <h1>Impressora de QR Code</h1>
+        <div class="sub">Etiquetas patrimoniais dos equipamentos · <span id="status" class="status">carregando...</span></div>
+      </div>
+    </div>
+    <a class="back" href="./">← Voltar ao Controle de Equipamentos</a>
+  </header>
+
+  <div class="layout">
+    <div>
+      <div class="card">
+        <div class="ttl">1 · Tipo de impressão</div>
+        <div class="seg" id="seg-modo">
+          <button data-modo="a4" class="on">Folha A4 (grade)</button>
+          <button data-modo="rolo">Impressora de etiquetas</button>
+        </div>
+        <div class="hint" id="hint-modo"></div>
+
+        <label class="f">Tamanho da etiqueta</label>
+        <select id="preset">
+          <option value="40x25">40 × 25 mm</option>
+          <option value="50x25">50 × 25 mm</option>
+          <option value="50x30">50 × 30 mm</option>
+          <option value="60x40">60 × 40 mm</option>
+          <option value="70x35" selected>70 × 35 mm</option>
+          <option value="100x50">100 × 50 mm</option>
+          <option value="30x30">30 × 30 mm (quadrada)</option>
+          <option value="custom">Personalizado...</option>
+        </select>
+        <div class="row" id="custom-row" style="display:none;margin-top:8px;">
+          <div><label class="f" style="margin-top:0">Largura (mm)</label><input type="number" id="w" min="15" max="200" value="70" /></div>
+          <div><label class="f" style="margin-top:0">Altura (mm)</label><input type="number" id="h" min="10" max="200" value="35" /></div>
+        </div>
+
+        <label class="f">Cópias de cada etiqueta</label>
+        <input type="number" id="copias" min="1" max="20" value="1" />
+      </div>
+
+      <div class="card">
+        <div class="ttl">2 · Conteúdo</div>
+        <label class="chk"><input type="checkbox" id="c-logo" checked /> Logo da Éllu</label>
+        <label class="chk"><input type="checkbox" id="c-cat" checked /> Tipo do equipamento</label>
+        <label class="chk"><input type="checkbox" id="c-meta" checked /> Modelo e nº de série</label>
+        <label class="chk"><input type="checkbox" id="c-foot" checked /> Rodapé</label>
+        <input type="text" id="rodape" value="Patrimônio · Éllu Ambiental" style="margin-top:6px;" />
+        <label class="f">Conteúdo do QR</label>
+        <select id="qr-conteudo">
+          <option value="link" selected>Link do app (abre o equipamento direto)</option>
+          <option value="codigo">Somente o código (ex: MP-002)</option>
+        </select>
+        <div class="hint">Com o link, qualquer câmera de celular abre o app já no equipamento. Os dois formatos funcionam no Leitor QR do app.</div>
+      </div>
+
+      <div class="card">
+        <div class="ttl">3 · Equipamentos</div>
+        <input type="text" id="busca" placeholder="Buscar código, modelo ou nº de série..." />
+        <div class="chips" id="cats"></div>
+        <div class="listbar"><span id="sel-count">0 selecionados</span><span><button onclick="selTodos(true)">Marcar filtrados</button> · <button onclick="selTodos(false)">Limpar</button></span></div>
+        <div class="list" id="lista"><div class="empty">Carregando...</div></div>
+        <button class="btn primary block" onclick="imprimir()">🖨️ Imprimir etiquetas</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="preview-head">
+        <div class="ttl" style="margin:0">Pré-visualização (tamanho real)</div>
+        <div class="status" id="prev-info"></div>
+      </div>
+      <div class="preview" id="preview"><div class="empty">Selecione os equipamentos à esquerda.</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="print-area"></div>
+
+<script src="qrcode-generator.js"></script>
+<script>
+const SUPABASE_URL = 'https://qrfzhnheqevskqatjubp.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_LohhJtfq3fNhQPb9hobzqw_iVh6yXa2';
+const CATS  = { MP:'Multiparâmetros', TB:'Turbidímetros', DH:'Medidores DH', CC:'Unidades CC', VAP:'Equip. Vapor' };
+const CAT1  = { MP:'Multiparâmetro', TB:'Turbidímetro', DH:'Medidor DH', CC:'Unidade CC', VAP:'Equipamento Vapor' };
+const APP_URL = new URL('./', location.href).href;
+const LOGO_URL = new URL('logo.png', location.href).href;
+
+let equips = [], sel = new Set(), modo = 'a4', filtroCat = '';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const prefixo = c => (String(c).toUpperCase().match(/^[A-Z]+/) || ['OUTROS'])[0];
+const ordenar = (a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true });
+
+function qrSvg(txt) {
+  const q = qrcode(0, 'M'); q.addData(txt); q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+}
+
+// ── Preferências (salvas neste navegador) ──
+const CAMPOS = ['preset','w','h','copias','c-logo','c-cat','c-meta','c-foot','rodape','qr-conteudo'];
+function salvarPrefs() {
+  const p = { modo };
+  CAMPOS.forEach(id => { const el = $(id); p[id] = el.type === 'checkbox' ? el.checked : el.value; });
+  try { localStorage.setItem('ellu-impressora-qr', JSON.stringify(p)); } catch (_) {}
+}
+function carregarPrefs() {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem('ellu-impressora-qr') || 'null'); } catch (_) {}
+  if (!p) return;
+  CAMPOS.forEach(id => { if (p[id] === undefined) return; const el = $(id); el.type === 'checkbox' ? el.checked = p[id] : el.value = p[id]; });
+  if (p.modo) setModo(p.modo, false);
+}
+
+function dims() {
+  let w, h;
+  if ($('preset').value === 'custom') { w = +$('w').value || 70; h = +$('h').value || 35; }
+  else [w, h] = $('preset').value.split('x').map(Number);
+  w = Math.min(Math.max(w, 15), 200); h = Math.min(Math.max(h, 10), 200);
+  const vert = h >= w * 0.85;                         // etiqueta quadrada/alta: QR em cima
+  const pad = Math.max(1.2, Math.min(w, h) * 0.06);
+  const qr = vert ? Math.min(w - 2 * pad, h * 0.52) : h - 2 * pad;
+  const base = vert ? w : h;
+  return { w, h, vert, pad, qr,
+    fsC: Math.max(7, Math.min(18, base * (vert ? 0.32 : 0.36))),  // pt
+    fsS: Math.max(4.5, Math.min(8, base * (vert ? 0.15 : 0.17))) };
+}
+
+function htmlEtiqueta(e, d) {
+  const metaTxt = [e.modelo, e.numero_serie && 'S/N ' + e.numero_serie].filter(Boolean).join(' · ');
+  const qrTxt = $('qr-conteudo').value === 'codigo' ? e.codigo : `${APP_URL}?equip=${encodeURIComponent(e.codigo)}`;
+  return `<div class="lbl ${d.vert ? 'vert' : ''}">
+    <div class="qr">${qrSvg(qrTxt)}</div>
+    <div class="tx">
+      ${$('c-logo').checked && !d.vert ? `<img class="logo" src="${LOGO_URL}" alt="" onerror="this.remove()">` : ''}
+      ${$('c-cat').checked ? `<div class="cat">${esc(CAT1[prefixo(e.codigo)] || prefixo(e.codigo))}</div>` : ''}
+      <div class="code">${esc(e.codigo)}</div>
+      ${$('c-meta').checked && metaTxt ? `<div class="meta">${esc(metaTxt)}</div>` : ''}
+      ${$('c-foot').checked && $('rodape').value.trim() ? `<div class="foot">${esc($('rodape').value.trim())}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function varsCss(d) {
+  return `--w:${d.w}mm;--h:${d.h}mm;--pad:${d.pad.toFixed(2)}mm;--qr:${d.qr.toFixed(2)}mm;--fs-c:${d.fsC.toFixed(1)}pt;--fs-s:${d.fsS.toFixed(1)}pt;`;
+}
+
+function itensParaImprimir() {
+  const copias = Math.min(Math.max(+$('copias').value || 1, 1), 20);
+  const lista = equips.filter(e => sel.has(e.codigo)).sort(ordenar);
+  return lista.flatMap(e => Array(copias).fill(e));
+}
+
+function renderPreview() {
+  const d = dims(), itens = itensParaImprimir();
+  $('custom-row').style.display = $('preset').value === 'custom' ? 'flex' : 'none';
+  $('hint-modo').textContent = modo === 'a4'
+    ? 'Várias etiquetas por folha A4 (impressora comum). Recorte ou use folha adesiva.'
+    : 'Uma etiqueta por página, no tamanho exato. Use com impressora térmica (Zebra, Elgin, Argox, Brother QL, Niimbot...). Configure o mesmo tamanho do papel no driver da impressora.';
+  $('sel-count').textContent = `${sel.size} selecionado${sel.size !== 1 ? 's' : ''}`;
+  $('prev-info').textContent = itens.length ? `${itens.length} etiqueta(s) · ${d.w}×${d.h} mm` : '';
+  if (!itens.length) { $('preview').innerHTML = '<div class="empty">Selecione os equipamentos à esquerda.</div>'; return; }
+  const mostrar = itens.slice(0, 60);
+  $('preview').innerHTML = `<div class="sheet" style="${varsCss(d)}">${mostrar.map(e => htmlEtiqueta(e, d)).join('')}</div>` +
+    (itens.length > 60 ? `<div class="hint" style="margin-top:8px">Mostrando 60 de ${itens.length} — todas serão impressas.</div>` : '');
+  salvarPrefs();
+}
+
+function renderLista() {
+  const q = $('busca').value.toLowerCase();
+  const cont = {}; equips.forEach(e => { const p = prefixo(e.codigo); cont[p] = (cont[p] || 0) + 1; });
+  const ordem = Object.keys(CATS).filter(p => cont[p]).concat(Object.keys(cont).filter(p => !CATS[p]).sort());
+  $('cats').innerHTML = `<button class="chip ${filtroCat === '' ? 'on' : ''}" onclick="setCat('')">Todos (${equips.length})</button>` +
+    ordem.map(p => `<button class="chip ${filtroCat === p ? 'on' : ''}" onclick="setCat('${p}')">${esc(CATS[p] || p)} (${cont[p]})</button>`).join('');
+  const lista = filtrados();
+  $('lista').innerHTML = lista.length ? lista.map(e => `
+    <label class="item"><input type="checkbox" ${sel.has(e.codigo) ? 'checked' : ''} onchange="toggle('${esc(e.codigo).replace(/'/g, "\\'")}', this.checked)">
+      <code>${esc(e.codigo)}</code><span>${esc([e.modelo, e.numero_serie].filter(Boolean).join(' · ') || CAT1[prefixo(e.codigo)] || '')}</span></label>`).join('')
+    : '<div class="empty" style="padding:24px">Nenhum equipamento encontrado.</div>';
+  renderPreview();
+}
+
+function filtrados() {
+  const q = $('busca').value.toLowerCase();
+  return equips.filter(e => (!filtroCat || prefixo(e.codigo) === filtroCat) &&
+    (!q || [e.codigo, e.modelo, e.numero_serie].some(v => (v || '').toLowerCase().includes(q))));
+}
+function setCat(p) { filtroCat = p; renderLista(); }
+function toggle(c, on) { on ? sel.add(c) : sel.delete(c); renderLista(); }
+function selTodos(on) { filtrados().forEach(e => on ? sel.add(e.codigo) : sel.delete(e.codigo)); renderLista(); }
+
+function setModo(m, render = true) {
+  modo = m;
+  document.querySelectorAll('#seg-modo button').forEach(b => b.classList.toggle('on', b.dataset.modo === m));
+  if (render) renderPreview();
+}
+
+function imprimir() {
+  const itens = itensParaImprimir();
+  if (!itens.length) { alert('Selecione ao menos um equipamento.'); return; }
+  const d = dims();
+  const area = $('print-area');
+  area.className = modo;
+  area.innerHTML = `<div class="sheet" style="${varsCss(d)}">${itens.map(e => htmlEtiqueta(e, d)).join('')}</div>`;
+  $('page-style').textContent = modo === 'rolo'
+    ? `@page { size: ${d.w}mm ${d.h}mm; margin: 0; }`
+    : `@page { size: A4; margin: 8mm; }`;
+  const imgs = [...area.querySelectorAll('img')].filter(i => !i.complete);
+  Promise.all(imgs.map(i => new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => window.print(), 150));
+}
+
+document.querySelectorAll('#seg-modo button').forEach(b => b.onclick = () => setModo(b.dataset.modo));
+CAMPOS.forEach(id => $(id).addEventListener('input', renderPreview));
+$('busca').addEventListener('input', renderLista);
+
+(async () => {
+  carregarPrefs();
+  const pre = new URLSearchParams(location.search).get('equip');   // ?equip=MP-002,MP-006
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/equipamentos?order=codigo.asc`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
+    if (!r.ok) throw new Error(await r.text());
+    equips = (await r.json()).map(e => ({ codigo: e.codigo, modelo: e.modelo || '', numero_serie: e.numero_serie || '' })).sort(ordenar);
+    if (pre) pre.split(',').forEach(c => { if (equips.some(e => e.codigo === c)) sel.add(c); });
+    $('status').textContent = `${equips.length} equipamentos`;
+  } catch (err) {
+    console.error(err);
+    $('status').innerHTML = '<span class="err">erro ao carregar do Supabase — verifique a conexão</span>';
+  }
+  renderLista();
+})();
+</script>
+</body>
+</html>

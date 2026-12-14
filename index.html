@@ -24,6 +24,7 @@
         <h1>Controle de Equipamentos</h1>
         <p class="subtitle">Sistema de entrada e saída · <span id="sync-time" class="sync-time"></span></p>
       </div>
+      <button id="btn-instalar" class="btn primary small" style="display:none;" onclick="instalarApp()">📲 Instalar app</button>
     </div>
     <nav class="tabs" role="tablist">
       <button class="tab active" role="tab" data-tab="dashboard" onclick="setTab('dashboard')">
@@ -138,6 +139,7 @@
             <option value="grande">Grande 90×45 mm</option>
           </select>
           <button class="btn primary small" onclick="imprimirSelecionadas()">Imprimir selecionadas (<span id="etq-count">0</span>)</button>
+          <button class="btn secondary small" onclick="abrirImpressoraQr()" title="Folha A4 ou impressora térmica de etiquetas, com tamanho personalizado">🖨️ Impressora de QR</button>
         </div>
       </div>
       <p class="card-hint">O QR abre o app direto no equipamento (também funciona com a câmera comum do celular). Imprima e cole na maleta/equipamento.</p>
@@ -620,8 +622,8 @@
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="lib/html5-qrcode.min.js"></script>
-<script src="lib/qrcode-generator.js"></script>
+<script src="html5-qrcode.min.js"></script>
+<script src="qrcode-generator.js"></script>
 <script src="app.js"></script>
 <script src="qr.js"></script>
 <script>
