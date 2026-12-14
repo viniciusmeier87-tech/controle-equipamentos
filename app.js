@@ -514,35 +514,6 @@ function abrirModalDevolucao(id) {
     just.value = ''; just.style.display = 'none';
   });
 
-  // Mostrar seção de ensaios correta
-  const mp = isMP(rec.equipamento);
-  document.getElementById('ensaios-mp-section').style.display   = mp ? 'block' : 'none';
-  document.getElementById('ensaios-geral-section').style.display = mp ? 'none'  : 'none'; // outros não têm ensaios
-
-  // Reset ensaios MP
-  MP_ENSAIOS.forEach(e => {
-    const sim = document.querySelector(`input[name="mp-${e}"][value="sim"]`);
-    const nao = document.querySelector(`input[name="mp-${e}"][value="nao"]`);
-    if (sim) sim.checked = false;
-    if (nao) nao.checked = false;
-    const just = document.getElementById(`just-mp-${e}`);
-    if (just) { just.value = ''; just.style.display = 'none'; just.classList.remove('error-field'); }
-  });
-
-  // Reset ensaios geral
-  ['sim','nao'].forEach(v => {
-    const el = document.querySelector(`input[name="ensaios-flag"][value="${v}"]`);
-    if (el) el.checked = false;
-  });
-  const devEnsaios = document.getElementById('dev-ensaios');
-  const devJust    = document.getElementById('dev-ensaios-just');
-  if (devEnsaios) { devEnsaios.value = ''; devEnsaios.classList.remove('error-field'); }
-  if (devJust)    { devJust.value = '';    devJust.classList.remove('error-field'); }
-  const simArea = document.getElementById('ensaios-sim-area');
-  const naoArea = document.getElementById('ensaios-nao-area');
-  if (simArea) simArea.style.display = 'none';
-  if (naoArea) naoArea.style.display = 'none';
-
   // Limpar erros
   document.querySelectorAll('.modal-error').forEach(e => e.style.display = 'none');
 
@@ -608,38 +579,6 @@ async function confirmarDevolucao() {
     checkResult[item.key] = { resposta: sel.value, justificativa: just };
   }
 
-  // ── Ensaios ──
-  let ensaiosTexto = 'N/A';
-
-  if (isMP(rec.equipamento)) {
-    // MP: validar todos os 5 ensaios obrigatoriamente
-    const mpResult = {};
-    for (const e of MP_ENSAIOS) {
-      const sel   = document.querySelector(`input[name="mp-${e}"]:checked`);
-      const errEl = document.getElementById(`err-mp-${e}`);
-      if (!sel) { errEl.style.display = 'block'; valido = false; continue; }
-      errEl.style.display = 'none';
-      const just = document.getElementById(`just-mp-${e}`).value.trim();
-      if (sel.value === 'nao' && !just) {
-        document.getElementById(`just-mp-${e}`).classList.add('error-field'); valido = false;
-      } else {
-        document.getElementById(`just-mp-${e}`).classList.remove('error-field');
-      }
-      mpResult[e] = { resposta: sel.value, justificativa: just };
-    }
-    if (valido) {
-      ensaiosTexto = MP_ENSAIOS.map(e => {
-        const r = mpResult[e];
-        if (!r) return '';
-        const label = MP_ENSAIOS_LABELS[e];
-        return r.resposta === 'sim'
-          ? `${label}: ✓`
-          : `${label}: ✗ (${r.justificativa})`;
-      }).join(' | ');
-    }
-  }
-  // outros equipamentos: sem campo de ensaios, ensaiosTexto = 'N/A'
-
   if (!valido) { showToast('Preencha todos os campos obrigatórios.', true); return; }
 
   const checklistStr = JSON.stringify(checkResult);
@@ -649,11 +588,10 @@ async function confirmarDevolucao() {
     const dataRetorno = today();
     await sbPatch('registros', `id=eq.${modalRecordId}`, {
       data_retorno: dataRetorno,
-      ensaios: ensaiosTexto,
       checklist: checklistStr,
       responsavel_recebimento: respRecebimento
     });
-    if (rec) { rec.data_retorno = dataRetorno; rec.ensaios = ensaiosTexto; rec.checklist = checklistStr; rec.responsavel_recebimento = respRecebimento; }
+    if (rec) { rec.data_retorno = dataRetorno; rec.checklist = checklistStr; rec.responsavel_recebimento = respRecebimento; }
     fecharModal();
     renderActiveSection();
     showToast(`${rec?.equipamento} devolvido com sucesso.`);
