@@ -73,6 +73,14 @@
   .lbl.vert .logo { align-self: center; }
   .lbl .cat { font-size: var(--fs-s); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #333; line-height: 1.1; }
   .lbl .code { font-family: 'Courier New', monospace; font-weight: 700; font-size: var(--fs-c); line-height: 1.05; white-space: nowrap; }
+  /* Etiqueta dupla: QR de saída/devolução + QR do certificado de calibração */
+  .lbl.dupla { flex-direction: column; align-items: stretch; justify-content: space-between; gap: .4mm; }
+  .lbl.dupla .topo { display: flex; justify-content: space-between; align-items: baseline; gap: 1.5mm; min-width: 0; }
+  .lbl.dupla .topo .cat { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .lbl.dupla .qrs { display: flex; justify-content: space-around; align-items: flex-end; }
+  .lbl.dupla .q { display: flex; flex-direction: column; align-items: center; gap: .3mm; }
+  .lbl.dupla .cap { font-size: var(--fs-s); font-weight: 700; text-transform: uppercase; letter-spacing: .02em; color: #000; line-height: 1; white-space: nowrap; }
+  .aviso-peq { color: #b45309; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
   .lbl .meta, .lbl .foot { font-size: var(--fs-s); color: #333; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
   @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
@@ -141,6 +149,8 @@
         <label class="chk"><input type="checkbox" id="c-cat" checked /> Tipo do equipamento</label>
         <label class="chk"><input type="checkbox" id="c-meta" checked /> Modelo e nº de série</label>
         <label class="chk"><input type="checkbox" id="c-foot" checked /> Rodapé</label>
+        <label class="chk"><input type="checkbox" id="c-cert" checked /> <span><strong>QR do certificado de calibração</strong> (portal de relatórios)</span></label>
+        <div class="hint">Com esta opção a etiqueta leva 2 QR: <b>Saída/Devolução</b> (app) e <b>Certificado</b> (abre o certificado vigente no portal, sem login). Recomendado: etiqueta de 50×25 mm ou maior.</div>
         <input type="text" id="rodape" value="Patrimônio · Éllu Ambiental" style="margin-top:6px;" />
         <label class="f">Conteúdo do QR</label>
         <select id="qr-conteudo">
@@ -179,6 +189,7 @@ const SUPABASE_KEY = 'sb_publishable_LohhJtfq3fNhQPb9hobzqw_iVh6yXa2';
 const CATS  = { MP:'Multiparâmetros', TB:'Turbidímetros', DH:'Medidores DH', CC:'Unidades CC', VAP:'Equip. Vapor' };
 const CAT1  = { MP:'Multiparâmetro', TB:'Turbidímetro', DH:'Medidor DH', CC:'Unidade CC', VAP:'Equipamento Vapor' };
 const APP_URL = new URL('./', location.href).href;
+const PORTAL_CERT_URL = 'https://ellu-ambiental.github.io/portal-relatorios/?certificado=';
 const LOGO_URL = new URL('logo.png', location.href).href;
 
 let equips = [], sel = new Set(), modo = 'a4', filtroCat = '';
@@ -194,7 +205,7 @@ function qrSvg(txt) {
 }
 
 // ── Preferências (salvas neste navegador) ──
-const CAMPOS = ['preset','w','h','copias','c-logo','c-cat','c-meta','c-foot','rodape','qr-conteudo'];
+const CAMPOS = ['preset','w','h','copias','c-logo','c-cat','c-meta','c-foot','c-cert','rodape','qr-conteudo'];
 function salvarPrefs() {
   const p = { modo };
   CAMPOS.forEach(id => { const el = $(id); p[id] = el.type === 'checkbox' ? el.checked : el.value; });
@@ -217,12 +228,32 @@ function dims() {
   const pad = Math.max(1.2, Math.min(w, h) * 0.06);
   const qr = vert ? Math.min(w - 2 * pad, h * 0.52) : h - 2 * pad;
   const base = vert ? w : h;
-  return { w, h, vert, pad, qr,
+  const d = { w, h, vert, pad, qr,
     fsC: Math.max(7, Math.min(18, base * (vert ? 0.32 : 0.36))),  // pt
     fsS: Math.max(4.5, Math.min(8, base * (vert ? 0.15 : 0.17))) };
+  if ($('c-cert').checked) {                          // 2 QR lado a lado + linha do código em cima
+    const PT = 0.3528;                                // mm por ponto
+    d.dupla = true;
+    d.fsC = Math.max(7, Math.min(12, h * 0.32));
+    d.fsS = Math.max(4.5, Math.min(6.5, h * 0.17));
+    const topo = d.fsC * PT * 1.15, cap = d.fsS * PT * 1.15 + 0.3;
+    d.qr = Math.min(h - 2 * pad - topo - cap - 0.8, (w - 2 * pad - 3) / 2);
+  }
+  return d;
 }
 
 function htmlEtiqueta(e, d) {
+  if (d.dupla) {
+    const qrApp = $('qr-conteudo').value === 'codigo' ? e.codigo : `${APP_URL}?equip=${encodeURIComponent(e.codigo)}`;
+    const cat = $('c-cat').checked ? (CAT1[prefixo(e.codigo)] || prefixo(e.codigo)) : '';
+    return `<div class="lbl dupla">
+      <div class="topo"><span class="code">${esc(e.codigo)}</span>${cat ? `<span class="cat">${esc(cat)}</span>` : ''}</div>
+      <div class="qrs">
+        <div class="q"><div class="qr">${qrSvg(qrApp)}</div><div class="cap">Saída/Devolução</div></div>
+        <div class="q"><div class="qr">${qrSvg(PORTAL_CERT_URL + encodeURIComponent(e.codigo))}</div><div class="cap">Certificado</div></div>
+      </div>
+    </div>`;
+  }
   const metaTxt = [e.modelo, e.numero_serie && 'S/N ' + e.numero_serie].filter(Boolean).join(' · ');
   const qrTxt = $('qr-conteudo').value === 'codigo' ? e.codigo : `${APP_URL}?equip=${encodeURIComponent(e.codigo)}`;
   return `<div class="lbl ${d.vert ? 'vert' : ''}">
@@ -257,7 +288,8 @@ function renderPreview() {
   $('prev-info').textContent = itens.length ? `${itens.length} etiqueta(s) · ${d.w}×${d.h} mm` : '';
   if (!itens.length) { $('preview').innerHTML = '<div class="empty">Selecione os equipamentos à esquerda.</div>'; return; }
   const mostrar = itens.slice(0, 60);
-  $('preview').innerHTML = `<div class="sheet" style="${varsCss(d)}">${mostrar.map(e => htmlEtiqueta(e, d)).join('')}</div>` +
+  const aviso = d.dupla && d.qr < 13 ? `<div class="aviso-peq">⚠️ Etiqueta pequena para 2 QR (cada um com ${d.qr.toFixed(0)} mm) — pode ficar difícil de ler. Use 50×25 mm ou maior.</div>` : '';
+  $('preview').innerHTML = aviso + `<div class="sheet" style="${varsCss(d)}">${mostrar.map(e => htmlEtiqueta(e, d)).join('')}</div>` +
     (itens.length > 60 ? `<div class="hint" style="margin-top:8px">Mostrando 60 de ${itens.length} — todas serão impressas.</div>` : '');
   salvarPrefs();
 }

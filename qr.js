@@ -308,7 +308,7 @@ function renderEtiquetas() {
           ${e.modelo || e.numero_serie ? `<div class="etq-meta">${escHtml([e.modelo, e.numero_serie && 'S/N ' + e.numero_serie].filter(Boolean).join(' · '))}</div>` : ''}
         </div>
       </div>
-      <button class="btn secondary small" onclick="imprimirEtiquetas(['${cod}'])">Imprimir</button>
+      <button class="btn secondary small" onclick="abrirImpressoraQr(['${cod}'])">Imprimir</button>
     </div>`;
   }).join('');
 }
@@ -321,7 +321,7 @@ function selecionarEtqFiltradas(on) {
 }
 function imprimirSelecionadas() {
   if (!etqSelecionadas.size) { showToast('Selecione ao menos uma etiqueta.', true); return; }
-  imprimirEtiquetas([...etqSelecionadas].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true })));
+  abrirImpressoraQr();
 }
 
 function imprimirEtiquetas(codigos) {
@@ -387,8 +387,8 @@ function tratarDeepLink() {
 }
 
 // Abre a página dedicada de impressão já com as etiquetas selecionadas
-function abrirImpressoraQr() {
-  const lista = [...etqSelecionadas].join(',');
+function abrirImpressoraQr(codigos) {
+  const lista = (codigos || [...etqSelecionadas]).join(',');
   location.href = 'imprimir-qr.html' + (lista ? '?equip=' + encodeURIComponent(lista) : '');
 }
 
