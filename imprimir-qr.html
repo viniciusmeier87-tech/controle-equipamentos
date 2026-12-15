@@ -71,10 +71,11 @@
   .lbl.vert .tx { flex: 0 0 auto; width: 100%; align-items: center; }
   .lbl.dupla .topo .code { flex-shrink: 0; }
   .lbl.dupla .topo .cat { flex: 1; text-align: right; }
-  .lbl.dupla .topo .logo-bw { height: calc(var(--fs-c) * 1.05); width: auto; flex-shrink: 0; align-self: center; }
-  .lbl .logo { max-height: calc(var(--h) * .18); max-width: 100%; object-fit: contain; align-self: flex-start; }
+  .lbl.dupla .topo .cat { font-size: calc(var(--fs-s) * 1.3); }
+  .lbl.dupla .topo .logo-bw { height: calc(var(--fs-c) * 1.4); width: auto; flex-shrink: 0; align-self: center; }
+  .lbl .logo { max-height: calc(var(--h) * .24); max-width: 100%; object-fit: contain; align-self: flex-start; }
   .lbl.vert .logo { align-self: center; }
-  .lbl .cat { font-size: var(--fs-s); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #333; line-height: 1.1; }
+  .lbl .cat { font-size: calc(var(--fs-s) * 1.2); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #333; line-height: 1.1; }
   .lbl .code { font-family: 'Courier New', monospace; font-weight: 700; font-size: var(--fs-c); line-height: 1.05; white-space: nowrap; }
   /* Etiqueta dupla: QR de saída/devolução + QR do certificado de calibração */
   .lbl.dupla { flex-direction: column; align-items: stretch; justify-content: space-between; gap: .4mm; }
@@ -84,6 +85,7 @@
   .lbl.dupla .q { display: flex; flex-direction: column; align-items: center; gap: .3mm; }
   .lbl.dupla .cap { font-size: var(--fs-s); font-weight: 700; text-transform: uppercase; letter-spacing: .02em; color: #000; line-height: 1; white-space: nowrap; }
   .aviso-peq { color: #b45309; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+  .lbl .foot { text-transform: uppercase; font-weight: 700; letter-spacing: .04em; }
   .lbl .meta, .lbl .foot { font-size: var(--fs-s); color: #333; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
   @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
@@ -180,7 +182,7 @@
         <label class="chk"><input type="checkbox" id="c-foot" checked /> Rodapé</label>
         <label class="chk"><input type="checkbox" id="c-cert" checked /> <span><strong>QR do certificado de calibração</strong> (portal de relatórios)</span></label>
         <div class="hint">Com esta opção a etiqueta leva 2 QR: <b>Saída/Devolução</b> (app) e <b>Certificado</b> (abre o certificado vigente no portal, sem login). Recomendado: etiqueta de 50×25 mm ou maior.</div>
-        <input type="text" id="rodape" value="Patrimônio · Éllu Ambiental" style="margin-top:6px;" />
+        <input type="text" id="rodape" value="ÉLLU AMBIENTAL" style="margin-top:6px;text-transform:uppercase" />
         <label class="f">Conteúdo do QR</label>
         <select id="qr-conteudo">
           <option value="link" selected>Link do app (abre o equipamento direto)</option>
@@ -226,7 +228,8 @@
 const SUPABASE_URL = 'https://qrfzhnheqevskqatjubp.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_LohhJtfq3fNhQPb9hobzqw_iVh6yXa2';
 const CATS  = { MP:'Multiparâmetros', TB:'Turbidímetros', DH:'Medidores DH', CC:'Unidades CC', VAP:'Equip. Vapor' };
-const CAT1  = { MP:'Multiparâmetro', TB:'Turbidímetro', DH:'Medidor DH', CC:'Unidade CC', VAP:'Equipamento Vapor' };
+const CAT1  = { MP:'Multiparâmetro', TB:'Turbidímetro', DH:'Medidor DH', CC:'', VAP:'Equipamento Vapor' };   // CC: sem descrição na etiqueta
+const descEquip = c => { const p = prefixo(c); return p in CAT1 ? CAT1[p] : p; };
 const APP_URL = new URL('./', location.href).href;
 const PORTAL_CERT_URL = 'https://ellu-ambiental.github.io/portal-relatorios/?certificado=';
 const LOGO_URL = new URL('logo.png', location.href).href;
@@ -298,6 +301,7 @@ function carregarPrefs() {
   let p = null;
   try { p = JSON.parse(localStorage.getItem('ellu-impressora-qr') || 'null'); } catch (_) {}
   if (!p) return;
+  if (/^patrim[oô]nio\s*·\s*éllu ambiental$/i.test(p.rodape || '')) p.rodape = 'ÉLLU AMBIENTAL';   // rodapé antigo
   CAMPOS.forEach(id => { if (p[id] === undefined) return; const el = $(id); el.type === 'checkbox' ? el.checked = p[id] : el.value = p[id]; });
   if (p.modo) setModo(p.modo, false);
 }
@@ -328,7 +332,7 @@ function dims() {
 function htmlEtiqueta(e, d) {
   if (d.dupla) {
     const qrApp = $('qr-conteudo').value === 'codigo' ? e.codigo : `${APP_URL}?equip=${encodeURIComponent(e.codigo)}`;
-    const cat = $('c-cat').checked ? (CAT1[prefixo(e.codigo)] || prefixo(e.codigo)) : '';
+    const cat = $('c-cat').checked ? descEquip(e.codigo) : '';
     return `<div class="lbl dupla">
       <div class="topo"><span class="code">${esc(e.codigo)}</span><span class="cat">${esc(cat)}</span>${$('c-logo').checked && logoBW ? `<img class="logo-bw" src="${logoBW.url}" alt="">` : ''}</div>
       <div class="qrs">
@@ -343,7 +347,7 @@ function htmlEtiqueta(e, d) {
     <div class="qr">${qrSvg(qrTxt)}</div>
     <div class="tx">
       ${$('c-logo').checked && !d.vert && logoBW ? `<img class="logo" src="${logoBW.url}" alt="">` : ''}
-      ${$('c-cat').checked ? `<div class="cat">${esc(CAT1[prefixo(e.codigo)] || prefixo(e.codigo))}</div>` : ''}
+      ${$('c-cat').checked && descEquip(e.codigo) ? `<div class="cat">${esc(descEquip(e.codigo))}</div>` : ''}
       <div class="code">${esc(e.codigo)}</div>
       ${$('c-meta').checked && metaTxt ? `<div class="meta">${esc(metaTxt)}</div>` : ''}
       ${$('c-foot').checked && $('rodape').value.trim() ? `<div class="foot">${esc($('rodape').value.trim())}</div>` : ''}
@@ -447,26 +451,32 @@ function zplEtiqueta(e, d, dpi, copias) {
   const dm = dpi / 25.4, D = mm => Math.round(mm * dm), PT = 0.3528;
   const W = D(d.w), H = D(d.h), pad = Math.max(D(1.5), 8);
   const qrApp = $('qr-conteudo').value === 'codigo' ? e.codigo : `${APP_URL}?equip=${encodeURIComponent(e.codigo)}`;
-  const cat = $('c-cat').checked ? (CAT1[prefixo(e.codigo)] || prefixo(e.codigo)) : '';
+  const cat = $('c-cat').checked ? descEquip(e.codigo) : '';
   const vel = +$('zpl-vel').value || 2;
   const z = [`^XA`, `^CI28`, `^PR${vel},${vel},${vel}`, `^PW${W}`, `^LL${H}`, `^LH0,0`];
   let menorMag = 99;
   if (d.dupla) {
     // textos compactos para sobrar altura para o QR
+    const padV = Math.max(D(1), 8);                                   // margem de cima/baixo menor → logo e descrição maiores
     const codeH = Math.max(Math.min(D(d.h * 0.11), D(4.5)), 18), capH = Math.max(Math.min(D(d.h * 0.05), D(2.2)), 12), gap = D(0.5);
+    const lg = $('c-logo').checked ? logoZpl(Math.round(codeH * 1.35)) : null;
+    const topoH = Math.max(codeH, lg ? lg.h : 0);
     const colW = Math.floor((W - 2 * pad - D(2)) / 2);
-    const qrMax = Math.min(H - 2 * pad - codeH - capH - 2 * gap, colW);
-    z.push(`^FO${pad},${pad}^A0N,${codeH},${codeH}^FD${zplTxt(e.codigo)}^FS`);
-    const lg = $('c-logo').checked ? logoZpl(codeH) : null;
-    if (lg) z.push(`^FO${W - pad - lg.w},${pad}${lg.gfa}^FS`);
-    const fimCat = W - pad - (lg ? lg.w + D(1.5) : 0);
-    if (cat) z.push(`^FO${pad},${pad + codeH - capH}^A0N,${capH},${capH}^FB${fimCat - pad},1,0,R^FD${zplTxt(cat)}^FS`);
+    const qrMax = Math.min(H - 2 * padV - topoH - capH - 2 * gap, colW);
+    const larguraCod = Math.ceil(e.codigo.length * codeH * 0.62);
+    z.push(`^FO${pad},${padV + topoH - codeH}^A0N,${codeH},${codeH}^FD${zplTxt(e.codigo)}^FS`);
+    if (lg) z.push(`^FO${W - pad - lg.w},${padV + Math.floor((topoH - lg.h) / 2)}${lg.gfa}^FS`);
+    const iniCat = pad + larguraCod + D(1.5), fimCat = W - pad - (lg ? lg.w + D(1.5) : 0);
+    if (cat && fimCat > iniCat) {
+      const catH = Math.max(12, Math.min(Math.round(capH * 1.3), Math.floor((fimCat - iniCat) / (cat.length * 0.6))));   // cabe na linha
+      z.push(`^FO${iniCat},${padV + topoH - catH - Math.round((codeH - catH) * 0.1)}^A0N,${catH},${catH}^FB${fimCat - iniCat},1,0,R^FD${zplTxt(cat)}^FS`);
+    }
     const qrs = [[qrApp, 'SAIDA/DEVOLUCAO', pad], [PORTAL_CERT_URL + encodeURIComponent(e.codigo), 'CERTIFICADO', W - pad - colW]];
     const { ecc, mag } = melhorQR(qrs.map(([dado]) => dado), qrMax);   // mesma escala nos 2 QR
     menorMag = mag;
     qrs.forEach(([dado, cap, x0]) => {
       const lado = modulosQR(dado, ecc) * mag;
-      const x = x0 + Math.floor((colW - lado) / 2), y = pad + codeH + gap;
+      const x = x0 + Math.floor((colW - lado) / 2), y = padV + topoH + gap;
       z.push(`^FO${x},${y}^BQN,2,${mag}^FD${ecc}A,${dado}^FS`);
       z.push(`^FO${x0},${y + lado + gap}^A0N,${capH},${capH}^FB${colW},1,0,C^FD${cap}^FS`);
     });
@@ -476,13 +486,13 @@ function zplEtiqueta(e, d, dpi, copias) {
     z.push(`^FO${pad},${Math.floor((H - lado) / 2)}^BQN,2,${mag}^FD${ecc}A,${qrApp}^FS`);
     const x = pad + lado + pad, larg = W - x - pad, codeH = Math.max(D(d.fsC * PT), 18), sH = Math.max(D(d.fsS * PT * 1.1), 12);
     const linhas = [];
-    const lg = $('c-logo').checked ? logoZpl(Math.max(16, Math.round(H * 0.16))) : null;
+    const lg = $('c-logo').checked ? logoZpl(Math.max(20, Math.round(H * 0.22))) : null;
     if (lg) linhas.push([lg, lg.h]);
-    if (cat) linhas.push([cat, sH]);
+    if (cat) linhas.push([cat, Math.max(14, Math.min(Math.round(sH * 1.3), Math.floor(larg / (cat.length * 0.6))))]);
     linhas.push([e.codigo, codeH]);
     const meta = [e.modelo, e.numero_serie && 'S/N ' + e.numero_serie].filter(Boolean).join(' - ');
     if ($('c-meta').checked && meta) linhas.push([meta, sH]);
-    if ($('c-foot').checked && $('rodape').value.trim()) linhas.push([$('rodape').value.trim(), sH]);
+    if ($('c-foot').checked && $('rodape').value.trim()) linhas.push([$('rodape').value.trim().toUpperCase(), sH]);
     const total = linhas.reduce((t, [, h]) => t + h + 4, 0);
     let y = Math.max(pad, Math.floor((H - total) / 2));
     linhas.forEach(([t, h]) => {
