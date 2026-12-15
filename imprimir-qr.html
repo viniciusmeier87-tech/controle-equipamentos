@@ -431,7 +431,10 @@ function baixarZpl() {
 }
 
 // Zebra Browser Print (app gratuito da Zebra instalado no computador da impressora)
-const BP_BASES = location.protocol === 'https:' ? ['https://127.0.0.1:9101/', 'http://127.0.0.1:9100/'] : ['http://127.0.0.1:9100/', 'https://127.0.0.1:9101/'];
+// mesma ordem do kit oficial da Zebra (BrowserPrint.js): https → localhost:9101
+const BP_BASES = location.protocol === 'https:'
+  ? ['https://localhost:9101/', 'https://127.0.0.1:9101/', 'http://localhost:9100/', 'http://127.0.0.1:9100/']
+  : ['http://localhost:9100/', 'http://127.0.0.1:9100/', 'https://localhost:9101/'];
 let zebraBase = null, zebraDev = null;
 
 async function detectarZebra() {
@@ -455,15 +458,23 @@ async function enviarZebra() {
   const dev = await detectarZebra();
   if (!dev) { alert('Não encontrei a Zebra pelo Browser Print. Veja a mensagem abaixo da resolução, ou use "Baixar arquivo ZPL".'); return; }
   const zpl = gerarZpl(); if (!zpl) return;
-  try {
-    const r = await fetch(zebraBase + 'write', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ device: dev, data: zpl }) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    alert(`Enviado para a ${dev.name}: ${sel.size} etiqueta(s).`);
-  } catch (err) {
-    console.error(err);
-    zebraDev = null;
-    alert('Falha ao enviar para a Zebra. Confira se ela está ligada e conectada, ou use "Baixar arquivo ZPL".');
+  const corpo = JSON.stringify({ device: dev, data: zpl });
+  let detalhe = '';
+  for (const base of [zebraBase, ...BP_BASES.filter(b => b !== zebraBase)]) {
+    try {
+      const r = await fetch(base + 'write', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: corpo });
+      const txt = (await r.text()).trim();
+      if (r.ok) { zebraBase = base; alert(`Enviado para a ${dev.name}: ${sel.size} etiqueta(s).`); return; }
+      detalhe = `${base} → HTTP ${r.status}${txt ? ': ' + txt : ''}`;
+      break;                                   // o Browser Print respondeu com erro: não adianta tentar outro endereço
+    } catch (err) {
+      detalhe = detalhe || `${base} → ${err.message}`;
+    }
   }
+  console.error('Browser Print:', detalhe);
+  zebraDev = null;
+  alert('Falha ao enviar para a Zebra.\n\nResposta do Browser Print:\n' + detalhe +
+        '\n\nDicas:\n• Se o Browser Print perguntar se aceita este site, clique em SIM (ou adicione-o em Settings → Accepted Hosts).\n• Confira se a impressora padrão no Browser Print é a ZD220.\n• Enquanto isso, use "Baixar arquivo ZPL".');
 }
 
 document.querySelectorAll('#seg-modo button').forEach(b => b.onclick = () => setModo(b.dataset.modo));
