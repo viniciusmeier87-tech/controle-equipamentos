@@ -69,6 +69,9 @@
   .lbl .qr svg { width: 100%; height: 100%; display: block; }
   .lbl .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: .5mm; }
   .lbl.vert .tx { flex: 0 0 auto; width: 100%; align-items: center; }
+  .lbl.dupla .topo .code { flex-shrink: 0; }
+  .lbl.dupla .topo .cat { flex: 1; text-align: right; }
+  .lbl.dupla .topo .logo-bw { height: calc(var(--fs-c) * 1.05); width: auto; flex-shrink: 0; align-self: center; }
   .lbl .logo { max-height: calc(var(--h) * .18); max-width: 100%; object-fit: contain; align-self: flex-start; }
   .lbl.vert .logo { align-self: center; }
   .lbl .cat { font-size: var(--fs-s); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #333; line-height: 1.1; }
@@ -129,6 +132,23 @@
             <option value="203" selected>203 dpi (ZD220, ZD230, GC420)</option>
             <option value="300">300 dpi</option>
           </select>
+          <div class="row" style="margin-top:2px">
+            <div><label class="f">Escurecimento</label>
+              <select id="zpl-dark">
+                <option value="">Manter o da impressora</option>
+                <option value="15">15 — claro</option>
+                <option value="20">20 — médio</option>
+                <option value="24">24 — escuro</option>
+                <option value="28">28 — bem escuro</option>
+              </select></div>
+            <div><label class="f">Velocidade</label>
+              <select id="zpl-vel">
+                <option value="2" selected>2 pol/s — melhor qualidade</option>
+                <option value="3">3 pol/s</option>
+                <option value="4">4 pol/s — mais rápido</option>
+              </select></div>
+          </div>
+          <div class="hint">QR falhado ou cinza → aumente o escurecimento. Borrado ou “inchado” → diminua. Mais devagar = mais nítido.</div>
           <div class="hint" id="zpl-status">Procurando o Zebra Browser Print neste computador…</div>
         </div>
 
@@ -154,7 +174,7 @@
 
       <div class="card">
         <div class="ttl">2 · Conteúdo</div>
-        <label class="chk"><input type="checkbox" id="c-logo" checked /> Logo da Éllu</label>
+        <label class="chk"><input type="checkbox" id="c-logo" checked /> Logo da Éllu (preto e branco)</label>
         <label class="chk"><input type="checkbox" id="c-cat" checked /> Tipo do equipamento</label>
         <label class="chk"><input type="checkbox" id="c-meta" checked /> Modelo e nº de série</label>
         <label class="chk"><input type="checkbox" id="c-foot" checked /> Rodapé</label>
@@ -211,6 +231,50 @@ const APP_URL = new URL('./', location.href).href;
 const PORTAL_CERT_URL = 'https://ellu-ambiental.github.io/portal-relatorios/?certificado=';
 const LOGO_URL = new URL('logo.png', location.href).href;
 
+// Logo convertido para PRETO E BRANCO puro (sem cinza) — fica nítido na impressora térmica
+let logoBW = null;                                     // { canvas, url } recortado nas bordas
+const logoPronto = new Promise(res => {
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const px = g.getImageData(0, 0, c.width, c.height), d = px.data;
+      let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4, preto = d[i + 3] >= 128 && (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) < 150;
+        const v = preto ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+        if (preto) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      g.putImageData(px, 0, 0);
+      if (x1 >= 0) {
+        const r = document.createElement('canvas'); r.width = x1 - x0 + 1; r.height = y1 - y0 + 1;
+        r.getContext('2d').drawImage(c, x0, y0, r.width, r.height, 0, 0, r.width, r.height);
+        logoBW = { canvas: r, url: r.toDataURL('image/png') };
+      }
+    } catch (e) { console.warn('logo P&B:', e); }
+    res(); if (typeof renderPreview === 'function' && equips.length) renderPreview();
+  };
+  im.onerror = () => res();
+  im.src = LOGO_URL;
+});
+
+// Logo P&B em ZPL (^GFA) com altura exata em pontos da impressora
+function logoZpl(altura) {
+  if (!logoBW) return null;
+  const src = logoBW.canvas, h = Math.max(8, altura), w = Math.max(8, Math.round(src.width * h / src.height));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, bpr = Math.ceil(w / 8);
+  let hex = '';
+  for (let y = 0; y < h; y++) for (let b = 0; b < bpr; b++) {
+    let byte = 0;
+    for (let k = 0; k < 8; k++) { const x = b * 8 + k; if (x < w && d[(y * w + x) * 4] < 128) byte |= 0x80 >> k; }
+    hex += byte.toString(16).padStart(2, '0').toUpperCase();
+  }
+  return { w, h, gfa: `^GFA,${bpr * h},${bpr * h},${bpr},${hex}` };
+}
+
 let equips = [], sel = new Set(), modo = 'a4', filtroCat = '';
 
 const $ = id => document.getElementById(id);
@@ -224,7 +288,7 @@ function qrSvg(txt) {
 }
 
 // ── Preferências (salvas neste navegador) ──
-const CAMPOS = ['preset','w','h','copias','c-logo','c-cat','c-meta','c-foot','c-cert','rodape','qr-conteudo','zpl-dpi'];
+const CAMPOS = ['preset','w','h','copias','c-logo','c-cat','c-meta','c-foot','c-cert','rodape','qr-conteudo','zpl-dpi','zpl-dark','zpl-vel'];
 function salvarPrefs() {
   const p = { modo };
   CAMPOS.forEach(id => { const el = $(id); p[id] = el.type === 'checkbox' ? el.checked : el.value; });
@@ -266,7 +330,7 @@ function htmlEtiqueta(e, d) {
     const qrApp = $('qr-conteudo').value === 'codigo' ? e.codigo : `${APP_URL}?equip=${encodeURIComponent(e.codigo)}`;
     const cat = $('c-cat').checked ? (CAT1[prefixo(e.codigo)] || prefixo(e.codigo)) : '';
     return `<div class="lbl dupla">
-      <div class="topo"><span class="code">${esc(e.codigo)}</span>${cat ? `<span class="cat">${esc(cat)}</span>` : ''}</div>
+      <div class="topo"><span class="code">${esc(e.codigo)}</span><span class="cat">${esc(cat)}</span>${$('c-logo').checked && logoBW ? `<img class="logo-bw" src="${logoBW.url}" alt="">` : ''}</div>
       <div class="qrs">
         <div class="q"><div class="qr">${qrSvg(qrApp)}</div><div class="cap">Saída/Devolução</div></div>
         <div class="q"><div class="qr">${qrSvg(PORTAL_CERT_URL + encodeURIComponent(e.codigo))}</div><div class="cap">Certificado</div></div>
@@ -278,7 +342,7 @@ function htmlEtiqueta(e, d) {
   return `<div class="lbl ${d.vert ? 'vert' : ''}">
     <div class="qr">${qrSvg(qrTxt)}</div>
     <div class="tx">
-      ${$('c-logo').checked && !d.vert ? `<img class="logo" src="${LOGO_URL}" alt="" onerror="this.remove()">` : ''}
+      ${$('c-logo').checked && !d.vert && logoBW ? `<img class="logo" src="${logoBW.url}" alt="">` : ''}
       ${$('c-cat').checked ? `<div class="cat">${esc(CAT1[prefixo(e.codigo)] || prefixo(e.codigo))}</div>` : ''}
       <div class="code">${esc(e.codigo)}</div>
       ${$('c-meta').checked && metaTxt ? `<div class="meta">${esc(metaTxt)}</div>` : ''}
@@ -366,7 +430,17 @@ function imprimir() {
 // ══════════════════════════════════════════════════════════════════════════════
 //  ZEBRA (ZPL) — ZD220 e similares
 // ══════════════════════════════════════════════════════════════════════════════
-function modulosQR(txt) { const q = qrcode(0, 'M'); q.addData(txt); q.make(); return q.getModuleCount(); }
+function modulosQR(txt, ecc = 'M') { const q = qrcode(0, ecc); q.addData(txt); q.make(); return q.getModuleCount(); }
+// Escolhe a correção de erro (M ou L) que deixa cada ponto do QR maior; empate → M (mais robusta)
+function melhorQR(dados, espaco) {
+  let melhor = null;
+  for (const ecc of ['M', 'L']) {
+    const n = Math.max(...dados.map(t => modulosQR(t, ecc)));
+    const mag = Math.max(1, Math.min(10, Math.floor(espaco / n)));
+    if (!melhor || mag > melhor.mag) melhor = { ecc, mag };
+  }
+  return melhor;
+}
 const zplTxt = t => String(t ?? '').replace(/[\^~\\]/g, ' ');           // ^ ~ \ são comandos no ZPL
 
 function zplEtiqueta(e, d, dpi, copias) {
@@ -374,29 +448,36 @@ function zplEtiqueta(e, d, dpi, copias) {
   const W = D(d.w), H = D(d.h), pad = Math.max(D(1.5), 8);
   const qrApp = $('qr-conteudo').value === 'codigo' ? e.codigo : `${APP_URL}?equip=${encodeURIComponent(e.codigo)}`;
   const cat = $('c-cat').checked ? (CAT1[prefixo(e.codigo)] || prefixo(e.codigo)) : '';
-  const z = [`^XA`, `^CI28`, `^PW${W}`, `^LL${H}`, `^LH0,0`];
+  const vel = +$('zpl-vel').value || 2;
+  const z = [`^XA`, `^CI28`, `^PR${vel},${vel},${vel}`, `^PW${W}`, `^LL${H}`, `^LH0,0`];
   let menorMag = 99;
   if (d.dupla) {
-    const codeH = Math.max(D(d.fsC * PT * 1.1), 18), capH = Math.max(D(d.fsS * PT * 1.15), 12), gap = D(0.8);
-    const colW = Math.floor((W - 2 * pad - D(3)) / 2);
+    // textos compactos para sobrar altura para o QR
+    const codeH = Math.max(Math.min(D(d.h * 0.11), D(4.5)), 18), capH = Math.max(Math.min(D(d.h * 0.05), D(2.2)), 12), gap = D(0.5);
+    const colW = Math.floor((W - 2 * pad - D(2)) / 2);
     const qrMax = Math.min(H - 2 * pad - codeH - capH - 2 * gap, colW);
     z.push(`^FO${pad},${pad}^A0N,${codeH},${codeH}^FD${zplTxt(e.codigo)}^FS`);
-    if (cat) z.push(`^FO${pad},${pad + codeH - capH}^A0N,${capH},${capH}^FB${W - 2 * pad},1,0,R^FD${zplTxt(cat)}^FS`);
+    const lg = $('c-logo').checked ? logoZpl(codeH) : null;
+    if (lg) z.push(`^FO${W - pad - lg.w},${pad}${lg.gfa}^FS`);
+    const fimCat = W - pad - (lg ? lg.w + D(1.5) : 0);
+    if (cat) z.push(`^FO${pad},${pad + codeH - capH}^A0N,${capH},${capH}^FB${fimCat - pad},1,0,R^FD${zplTxt(cat)}^FS`);
     const qrs = [[qrApp, 'SAIDA/DEVOLUCAO', pad], [PORTAL_CERT_URL + encodeURIComponent(e.codigo), 'CERTIFICADO', W - pad - colW]];
-    const mag = Math.max(1, Math.min(10, Math.floor(qrMax / Math.max(...qrs.map(([dado]) => modulosQR(dado))))));   // mesma escala nos 2 QR
+    const { ecc, mag } = melhorQR(qrs.map(([dado]) => dado), qrMax);   // mesma escala nos 2 QR
     menorMag = mag;
     qrs.forEach(([dado, cap, x0]) => {
-      const lado = modulosQR(dado) * mag;
+      const lado = modulosQR(dado, ecc) * mag;
       const x = x0 + Math.floor((colW - lado) / 2), y = pad + codeH + gap;
-      z.push(`^FO${x},${y}^BQN,2,${mag}^FDMA,${dado}^FS`);
+      z.push(`^FO${x},${y}^BQN,2,${mag}^FD${ecc}A,${dado}^FS`);
       z.push(`^FO${x0},${y + lado + gap}^A0N,${capH},${capH}^FB${colW},1,0,C^FD${cap}^FS`);
     });
   } else {
-    const n = modulosQR(qrApp), mag = Math.max(1, Math.min(10, Math.floor((H - 2 * pad) / n))), lado = n * mag;
+    const { ecc, mag } = melhorQR([qrApp], H - 2 * pad), lado = modulosQR(qrApp, ecc) * mag;
     menorMag = mag;
-    z.push(`^FO${pad},${Math.floor((H - lado) / 2)}^BQN,2,${mag}^FDMA,${qrApp}^FS`);
+    z.push(`^FO${pad},${Math.floor((H - lado) / 2)}^BQN,2,${mag}^FD${ecc}A,${qrApp}^FS`);
     const x = pad + lado + pad, larg = W - x - pad, codeH = Math.max(D(d.fsC * PT), 18), sH = Math.max(D(d.fsS * PT * 1.1), 12);
     const linhas = [];
+    const lg = $('c-logo').checked ? logoZpl(Math.max(16, Math.round(H * 0.16))) : null;
+    if (lg) linhas.push([lg, lg.h]);
     if (cat) linhas.push([cat, sH]);
     linhas.push([e.codigo, codeH]);
     const meta = [e.modelo, e.numero_serie && 'S/N ' + e.numero_serie].filter(Boolean).join(' - ');
@@ -404,7 +485,11 @@ function zplEtiqueta(e, d, dpi, copias) {
     if ($('c-foot').checked && $('rodape').value.trim()) linhas.push([$('rodape').value.trim(), sH]);
     const total = linhas.reduce((t, [, h]) => t + h + 4, 0);
     let y = Math.max(pad, Math.floor((H - total) / 2));
-    linhas.forEach(([t, h]) => { z.push(`^FO${x},${y}^A0N,${h},${h}^FB${larg},1,0,L^FD${zplTxt(t)}^FS`); y += h + 4; });
+    linhas.forEach(([t, h]) => {
+      if (typeof t === 'object') z.push(`^FO${x},${y}${t.gfa}^FS`);
+      else z.push(`^FO${x},${y}^A0N,${h},${h}^FB${larg},1,0,L^FD${zplTxt(t)}^FS`);
+      y += h + 4;
+    });
   }
   z.push(`^PQ${copias},0,1,Y`, `^XZ`);
   return { zpl: z.join('\n'), menorMag };
@@ -418,10 +503,12 @@ function gerarZpl() {
   const partes = lista.map(e => zplEtiqueta(e, d, dpi, copias));
   const menor = Math.min(...partes.map(p => p.menorMag));
   if (menor < 3 && !confirm(`Atenção: nesse tamanho de etiqueta cada ponto do QR fica com ${menor} ponto(s) da impressora — pode ficar difícil de ler.\nRecomendado: etiqueta maior ou QR só com o código.\n\nImprimir mesmo assim?`)) return null;
-  return partes.map(p => p.zpl).join('\n');
+  const esc_ = $('zpl-dark').value;
+  return (esc_ ? `~SD${esc_}\n` : '') + partes.map(p => p.zpl).join('\n');
 }
 
-function baixarZpl() {
+async function baixarZpl() {
+  await logoPronto;
   const zpl = gerarZpl(); if (!zpl) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([zpl], { type: 'text/plain' }));
@@ -475,6 +562,7 @@ async function detectarZebra() {
 async function enviarZebra() {
   const dev = await detectarZebra();
   if (!dev) { alert('Não encontrei a Zebra pelo Browser Print. Veja a mensagem abaixo da resolução, ou use "Baixar arquivo ZPL".'); return; }
+  await logoPronto;
   const zpl = gerarZpl(); if (!zpl) return;
   const corpo = JSON.stringify({ device: dev, data: zpl });
   let detalhe = '';
