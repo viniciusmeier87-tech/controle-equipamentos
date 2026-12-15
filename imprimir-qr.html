@@ -120,8 +120,17 @@
         <div class="seg" id="seg-modo">
           <button data-modo="a4" class="on">Folha A4 (grade)</button>
           <button data-modo="rolo">Impressora de etiquetas</button>
+          <button data-modo="zpl">Zebra ZD220 (ZPL)</button>
         </div>
         <div class="hint" id="hint-modo"></div>
+        <div id="zpl-opcoes" style="display:none">
+          <label class="f">Resolução da Zebra</label>
+          <select id="zpl-dpi">
+            <option value="203" selected>203 dpi (ZD220, ZD230, GC420)</option>
+            <option value="300">300 dpi</option>
+          </select>
+          <div class="hint" id="zpl-status">Procurando o Zebra Browser Print neste computador…</div>
+        </div>
 
         <label class="f">Tamanho da etiqueta</label>
         <select id="preset">
@@ -166,7 +175,17 @@
         <div class="chips" id="cats"></div>
         <div class="listbar"><span id="sel-count">0 selecionados</span><span><button onclick="selTodos(true)">Marcar filtrados</button> · <button onclick="selTodos(false)">Limpar</button></span></div>
         <div class="list" id="lista"><div class="empty">Carregando...</div></div>
-        <button class="btn primary block" onclick="imprimir()">🖨️ Imprimir etiquetas</button>
+        <button class="btn primary block" id="btn-imprimir" onclick="imprimir()">🖨️ Imprimir etiquetas</button>
+        <div id="zpl-botoes" style="display:none">
+          <button class="btn primary block" onclick="enviarZebra()">🦓 Enviar para a Zebra</button>
+          <button class="btn sec block" style="margin-top:8px" onclick="baixarZpl()">⬇️ Baixar arquivo ZPL</button>
+          <details class="hint" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Como imprimir sem o Browser Print</summary>
+            <div style="margin-top:6px">Baixe o arquivo ZPL e envie para a impressora por um destes caminhos:<br>
+            • <b>Zebra Setup Utilities</b>: selecione a ZD220 → <i>Open Communication With Printer</i> → <i>Read File</i> → escolha o arquivo → <i>Send to Printer</i>.<br>
+            • <b>Windows (impressora compartilhada como ZD220)</b>: no Prompt de Comando, <code>copy /b etiquetas_zebra.zpl \\localhost\ZD220</code>.<br>
+            Antes da 1ª impressão com rolo novo, calibre a mídia: com a Zebra ligada, segure o botão FEED até piscar 2 vezes e solte.</div>
+          </details>
+        </div>
       </div>
     </div>
 
@@ -205,7 +224,7 @@ function qrSvg(txt) {
 }
 
 // ── Preferências (salvas neste navegador) ──
-const CAMPOS = ['preset','w','h','copias','c-logo','c-cat','c-meta','c-foot','c-cert','rodape','qr-conteudo'];
+const CAMPOS = ['preset','w','h','copias','c-logo','c-cat','c-meta','c-foot','c-cert','rodape','qr-conteudo','zpl-dpi'];
 function salvarPrefs() {
   const p = { modo };
   CAMPOS.forEach(id => { const el = $(id); p[id] = el.type === 'checkbox' ? el.checked : el.value; });
@@ -283,7 +302,13 @@ function renderPreview() {
   $('custom-row').style.display = $('preset').value === 'custom' ? 'flex' : 'none';
   $('hint-modo').textContent = modo === 'a4'
     ? 'Várias etiquetas por folha A4 (impressora comum). Recorte ou use folha adesiva.'
+    : modo === 'zpl'
+    ? 'Recomendado para a Zebra ZD220: envia comandos ZPL direto para a impressora — QR nítido, no tamanho exato do rolo, sem configurar papel no driver. Escolha o tamanho igual ao da etiqueta do rolo.'
     : 'Uma etiqueta por página, no tamanho exato. Use com impressora térmica (Zebra, Elgin, Argox, Brother QL, Niimbot...). Configure o mesmo tamanho do papel no driver da impressora.';
+  $('zpl-opcoes').style.display = modo === 'zpl' ? 'block' : 'none';
+  $('zpl-botoes').style.display = modo === 'zpl' ? 'block' : 'none';
+  $('btn-imprimir').style.display = modo === 'zpl' ? 'none' : '';
+  if (modo === 'zpl') detectarZebra();
   $('sel-count').textContent = `${sel.size} selecionado${sel.size !== 1 ? 's' : ''}`;
   $('prev-info').textContent = itens.length ? `${itens.length} etiqueta(s) · ${d.w}×${d.h} mm` : '';
   if (!itens.length) { $('preview').innerHTML = '<div class="empty">Selecione os equipamentos à esquerda.</div>'; return; }
@@ -335,6 +360,110 @@ function imprimir() {
     : `@page { size: A4; margin: 8mm; }`;
   const imgs = [...area.querySelectorAll('img')].filter(i => !i.complete);
   Promise.all(imgs.map(i => new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => window.print(), 150));
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  ZEBRA (ZPL) — ZD220 e similares
+// ══════════════════════════════════════════════════════════════════════════════
+function modulosQR(txt) { const q = qrcode(0, 'M'); q.addData(txt); q.make(); return q.getModuleCount(); }
+const zplTxt = t => String(t ?? '').replace(/[\^~\\]/g, ' ');           // ^ ~ \ são comandos no ZPL
+
+function zplEtiqueta(e, d, dpi, copias) {
+  const dm = dpi / 25.4, D = mm => Math.round(mm * dm), PT = 0.3528;
+  const W = D(d.w), H = D(d.h), pad = Math.max(D(1.5), 8);
+  const qrApp = $('qr-conteudo').value === 'codigo' ? e.codigo : `${APP_URL}?equip=${encodeURIComponent(e.codigo)}`;
+  const cat = $('c-cat').checked ? (CAT1[prefixo(e.codigo)] || prefixo(e.codigo)) : '';
+  const z = [`^XA`, `^CI28`, `^PW${W}`, `^LL${H}`, `^LH0,0`];
+  let menorMag = 99;
+  if (d.dupla) {
+    const codeH = Math.max(D(d.fsC * PT * 1.1), 18), capH = Math.max(D(d.fsS * PT * 1.15), 12), gap = D(0.8);
+    const colW = Math.floor((W - 2 * pad - D(3)) / 2);
+    const qrMax = Math.min(H - 2 * pad - codeH - capH - 2 * gap, colW);
+    z.push(`^FO${pad},${pad}^A0N,${codeH},${codeH}^FD${zplTxt(e.codigo)}^FS`);
+    if (cat) z.push(`^FO${pad},${pad + codeH - capH}^A0N,${capH},${capH}^FB${W - 2 * pad},1,0,R^FD${zplTxt(cat)}^FS`);
+    const qrs = [[qrApp, 'SAIDA/DEVOLUCAO', pad], [PORTAL_CERT_URL + encodeURIComponent(e.codigo), 'CERTIFICADO', W - pad - colW]];
+    const mag = Math.max(1, Math.min(10, Math.floor(qrMax / Math.max(...qrs.map(([dado]) => modulosQR(dado))))));   // mesma escala nos 2 QR
+    menorMag = mag;
+    qrs.forEach(([dado, cap, x0]) => {
+      const lado = modulosQR(dado) * mag;
+      const x = x0 + Math.floor((colW - lado) / 2), y = pad + codeH + gap;
+      z.push(`^FO${x},${y}^BQN,2,${mag}^FDMA,${dado}^FS`);
+      z.push(`^FO${x0},${y + lado + gap}^A0N,${capH},${capH}^FB${colW},1,0,C^FD${cap}^FS`);
+    });
+  } else {
+    const n = modulosQR(qrApp), mag = Math.max(1, Math.min(10, Math.floor((H - 2 * pad) / n))), lado = n * mag;
+    menorMag = mag;
+    z.push(`^FO${pad},${Math.floor((H - lado) / 2)}^BQN,2,${mag}^FDMA,${qrApp}^FS`);
+    const x = pad + lado + pad, larg = W - x - pad, codeH = Math.max(D(d.fsC * PT), 18), sH = Math.max(D(d.fsS * PT * 1.1), 12);
+    const linhas = [];
+    if (cat) linhas.push([cat, sH]);
+    linhas.push([e.codigo, codeH]);
+    const meta = [e.modelo, e.numero_serie && 'S/N ' + e.numero_serie].filter(Boolean).join(' - ');
+    if ($('c-meta').checked && meta) linhas.push([meta, sH]);
+    if ($('c-foot').checked && $('rodape').value.trim()) linhas.push([$('rodape').value.trim(), sH]);
+    const total = linhas.reduce((t, [, h]) => t + h + 4, 0);
+    let y = Math.max(pad, Math.floor((H - total) / 2));
+    linhas.forEach(([t, h]) => { z.push(`^FO${x},${y}^A0N,${h},${h}^FB${larg},1,0,L^FD${zplTxt(t)}^FS`); y += h + 4; });
+  }
+  z.push(`^PQ${copias},0,1,Y`, `^XZ`);
+  return { zpl: z.join('\n'), menorMag };
+}
+
+function gerarZpl() {
+  const lista = equips.filter(e => sel.has(e.codigo)).sort(ordenar);
+  if (!lista.length) { alert('Selecione ao menos um equipamento.'); return null; }
+  const d = dims(), dpi = +$('zpl-dpi').value || 203;
+  const copias = Math.min(Math.max(+$('copias').value || 1, 1), 20);
+  const partes = lista.map(e => zplEtiqueta(e, d, dpi, copias));
+  const menor = Math.min(...partes.map(p => p.menorMag));
+  if (menor < 3 && !confirm(`Atenção: nesse tamanho de etiqueta cada ponto do QR fica com ${menor} ponto(s) da impressora — pode ficar difícil de ler.\nRecomendado: etiqueta maior ou QR só com o código.\n\nImprimir mesmo assim?`)) return null;
+  return partes.map(p => p.zpl).join('\n');
+}
+
+function baixarZpl() {
+  const zpl = gerarZpl(); if (!zpl) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([zpl], { type: 'text/plain' }));
+  a.download = 'etiquetas_zebra.zpl';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// Zebra Browser Print (app gratuito da Zebra instalado no computador da impressora)
+const BP_BASES = location.protocol === 'https:' ? ['https://127.0.0.1:9101/', 'http://127.0.0.1:9100/'] : ['http://127.0.0.1:9100/', 'https://127.0.0.1:9101/'];
+let zebraBase = null, zebraDev = null;
+
+async function detectarZebra() {
+  const st = $('zpl-status');
+  if (zebraDev) { st.innerHTML = `✅ Pronto para imprimir na <b>${esc(zebraDev.name)}</b> (Zebra Browser Print).`; return zebraDev; }
+  for (const base of BP_BASES) {
+    try {
+      const r = await fetch(base + 'default?type=printer', { method: 'GET' });
+      const txt = (await r.text()).trim();
+      if (!txt) { st.innerHTML = '⚠️ Zebra Browser Print encontrado, mas sem impressora padrão. Abra o Browser Print (ícone perto do relógio) → <i>Settings</i> → escolha a ZD220.'; zebraBase = base; return null; }
+      zebraBase = base; zebraDev = JSON.parse(txt);
+      st.innerHTML = `✅ Pronto para imprimir na <b>${esc(zebraDev.name)}</b> (Zebra Browser Print).`;
+      return zebraDev;
+    } catch (_) {}
+  }
+  st.innerHTML = 'ℹ️ Zebra Browser Print não encontrado neste computador. Instale o app gratuito <a href="https://www.zebra.com/us/en/support-downloads/printer-software/by-request-software.html" target="_blank" rel="noopener">Zebra Browser Print</a> para enviar com 1 clique, ou use <b>Baixar arquivo ZPL</b>.';
+  return null;
+}
+
+async function enviarZebra() {
+  const dev = await detectarZebra();
+  if (!dev) { alert('Não encontrei a Zebra pelo Browser Print. Veja a mensagem abaixo da resolução, ou use "Baixar arquivo ZPL".'); return; }
+  const zpl = gerarZpl(); if (!zpl) return;
+  try {
+    const r = await fetch(zebraBase + 'write', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ device: dev, data: zpl }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    alert(`Enviado para a ${dev.name}: ${sel.size} etiqueta(s).`);
+  } catch (err) {
+    console.error(err);
+    zebraDev = null;
+    alert('Falha ao enviar para a Zebra. Confira se ela está ligada e conectada, ou use "Baixar arquivo ZPL".');
+  }
 }
 
 document.querySelectorAll('#seg-modo button').forEach(b => b.onclick = () => setModo(b.dataset.modo));
