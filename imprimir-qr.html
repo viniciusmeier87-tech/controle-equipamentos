@@ -84,6 +84,17 @@
   .lbl.dupla .qrs { display: flex; justify-content: space-around; align-items: flex-end; }
   .lbl.dupla .q { display: flex; flex-direction: column; align-items: center; gap: .3mm; }
   .lbl.dupla .cap { font-size: var(--fs-s); font-weight: 700; text-transform: uppercase; letter-spacing: .02em; color: #000; line-height: 1; white-space: nowrap; }
+  /* Etiqueta grande (≥ 40 mm de altura): cabeçalho com logo + textos, QR embaixo */
+  .lbl.rica { padding: var(--padv) var(--pad); gap: 0; justify-content: flex-start; }
+  .lbl.rica .cab { height: var(--cab); display: flex; align-items: center; gap: 2.5mm; min-width: 0; }
+  .lbl.rica .cab .logo-bw { height: calc(var(--cab) * .80); width: auto; flex-shrink: 0; }
+  .lbl.rica .cabtx { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; min-width: 0; gap: .5mm; }
+  .lbl.rica .cabtx .code { font-size: calc(var(--cab) * .48); line-height: 1; }
+  .lbl.rica .cabtx .cat { font-size: calc(var(--cab) * .20); line-height: 1.05; color: #000; }
+  .lbl.rica .cabtx .meta { font-size: calc(var(--cab) * .16); line-height: 1.1; color: #000; }
+  .lbl.rica .sep { border-top: .3mm solid #000; margin: .8mm 0; }
+  .lbl.rica .qrs { flex: 1; justify-content: space-around; align-items: center; }
+  .lbl.rica .cap { font-size: var(--cap); }
   .aviso-peq { color: #b45309; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
   .lbl .foot { text-transform: uppercase; font-weight: 700; letter-spacing: .04em; }
   .lbl .meta, .lbl .foot { font-size: var(--fs-s); color: #333; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -161,6 +172,7 @@
           <option value="50x30">50 × 30 mm</option>
           <option value="60x40">60 × 40 mm</option>
           <option value="70x35" selected>70 × 35 mm</option>
+          <option value="80x50">80 × 50 mm</option>
           <option value="100x50">100 × 50 mm</option>
           <option value="30x30">30 × 30 mm (quadrada)</option>
           <option value="custom">Personalizado...</option>
@@ -325,6 +337,13 @@ function dims() {
     d.fsS = Math.max(4.5, Math.min(6.5, h * 0.17));
     const topo = d.fsC * PT * 1.15, cap = d.fsS * PT * 1.15 + 0.3;
     d.qr = Math.min(h - 2 * pad - topo - cap - 0.8, (w - 2 * pad - 3) / 2);
+    if (h >= 40) {                                    // etiqueta grande: cabeçalho com logo, código, descrição, modelo/série
+      d.rica = true;
+      d.padV = Math.max(1.2, h * 0.03);
+      d.cab = h * 0.30;
+      d.capMM = Math.max(2.2, Math.min(3.2, h * 0.055));
+      d.qr = Math.min(h - 2 * d.padV - d.cab - d.capMM - 2.6, (w - 2 * pad - 4) / 2);
+    }
   }
   return d;
 }
@@ -333,6 +352,18 @@ function htmlEtiqueta(e, d) {
   if (d.dupla) {
     const qrApp = $('qr-conteudo').value === 'codigo' ? e.codigo : `${APP_URL}?equip=${encodeURIComponent(e.codigo)}`;
     const cat = $('c-cat').checked ? descEquip(e.codigo) : '';
+    if (d.rica) {
+      const meta = $('c-meta').checked ? [e.modelo, e.numero_serie && 'S/N ' + e.numero_serie].filter(Boolean).join(' · ') : '';
+      return `<div class="lbl dupla rica">
+        <div class="cab">${$('c-logo').checked && logoBW ? `<img class="logo-bw" src="${logoBW.url}" alt="">` : ''}
+          <div class="cabtx"><div class="code">${esc(e.codigo)}</div>${cat ? `<div class="cat">${esc(cat)}</div>` : ''}${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</div></div>
+        <div class="sep"></div>
+        <div class="qrs">
+          <div class="q"><div class="qr">${qrSvg(qrApp)}</div><div class="cap">Saída/Devolução</div></div>
+          <div class="q"><div class="qr">${qrSvg(PORTAL_CERT_URL + encodeURIComponent(e.codigo))}</div><div class="cap">Certificado</div></div>
+        </div>
+      </div>`;
+    }
     return `<div class="lbl dupla">
       <div class="topo"><span class="code">${esc(e.codigo)}</span><span class="cat">${esc(cat)}</span>${$('c-logo').checked && logoBW ? `<img class="logo-bw" src="${logoBW.url}" alt="">` : ''}</div>
       <div class="qrs">
@@ -356,7 +387,8 @@ function htmlEtiqueta(e, d) {
 }
 
 function varsCss(d) {
-  return `--w:${d.w}mm;--h:${d.h}mm;--pad:${d.pad.toFixed(2)}mm;--qr:${d.qr.toFixed(2)}mm;--fs-c:${d.fsC.toFixed(1)}pt;--fs-s:${d.fsS.toFixed(1)}pt;`;
+  return `--w:${d.w}mm;--h:${d.h}mm;--pad:${d.pad.toFixed(2)}mm;--qr:${d.qr.toFixed(2)}mm;--fs-c:${d.fsC.toFixed(1)}pt;--fs-s:${d.fsS.toFixed(1)}pt;` +
+    (d.rica ? `--padv:${d.padV.toFixed(2)}mm;--cab:${d.cab.toFixed(2)}mm;--cap:${d.capMM.toFixed(2)}mm;` : '');
 }
 
 function itensParaImprimir() {
@@ -455,7 +487,34 @@ function zplEtiqueta(e, d, dpi, copias) {
   const vel = +$('zpl-vel').value || 2;
   const z = [`^XA`, `^CI28`, `^PR${vel},${vel},${vel}`, `^PW${W}`, `^LL${H}`, `^LH0,0`];
   let menorMag = 99;
-  if (d.dupla) {
+  if (d.rica) {
+    const padV = Math.max(D(d.padV), 8), cabH = D(d.cab), capH = Math.max(D(d.capMM), 14), gap = D(0.8);
+    const lg = $('c-logo').checked ? logoZpl(Math.round(cabH * 0.80)) : null;
+    if (lg) z.push(`^FO${pad},${padV + Math.floor((cabH - lg.h) / 2)}${lg.gfa}^FS`);
+    const tx = pad + (lg ? lg.w + D(3) : 0), tw = W - tx - pad;
+    const cabe = (t, h) => Math.max(12, Math.min(h, Math.floor(tw / (String(t).length * 0.6))));   // fonte que cabe na largura
+    const meta = $('c-meta').checked ? [e.modelo, e.numero_serie && 'S/N ' + e.numero_serie].filter(Boolean).join(' - ') : '';
+    const linhas = [[e.codigo, cabe(e.codigo, Math.round(cabH * 0.48))]];
+    if (cat) linhas.push([cat, cabe(cat, Math.round(cabH * 0.20))]);
+    if (meta) linhas.push([meta, cabe(meta, Math.round(cabH * 0.16))]);
+    const esp = Math.max(4, D(0.6)), total = linhas.reduce((t, [, h]) => t + h, 0) + esp * (linhas.length - 1);
+    let y = padV + Math.max(0, Math.floor((cabH - total) / 2));
+    linhas.forEach(([t, h]) => { z.push(`^FO${tx},${y}^A0N,${h},${h}^FB${tw},1,0,C^FD${zplTxt(t)}^FS`); y += h + esp; });   // centralizado ao lado do logo
+    const ySep = padV + cabH + gap;
+    z.push(`^FO${pad},${ySep}^GB${W - 2 * pad},2,2^FS`);
+    const colW = Math.floor((W - 2 * pad - D(4)) / 2);
+    const yQr = ySep + 2 + gap, qrMax = Math.min(H - padV - yQr - capH - gap, colW);
+    const qrs = [[qrApp, 'SAIDA/DEVOLUCAO', pad], [PORTAL_CERT_URL + encodeURIComponent(e.codigo), 'CERTIFICADO', W - pad - colW]];
+    const { ecc, mag } = melhorQR(qrs.map(([dado]) => dado), qrMax);
+    menorMag = mag;
+    const blocoH = Math.max(...qrs.map(([dado]) => modulosQR(dado, ecc))) * mag + gap + capH;
+    const y0 = yQr + Math.max(0, Math.floor((H - padV - yQr - blocoH) / 2));                     // centraliza QR + legenda na área de baixo
+    qrs.forEach(([dado, cap, x0]) => {
+      const lado = modulosQR(dado, ecc) * mag, x = x0 + Math.floor((colW - lado) / 2);
+      z.push(`^FO${x},${y0}^BQN,2,${mag}^FD${ecc}A,${dado}^FS`);
+      z.push(`^FO${x0},${y0 + lado + gap}^A0N,${capH},${capH}^FB${colW},1,0,C^FD${cap}^FS`);
+    });
+  } else if (d.dupla) {
     // textos compactos para sobrar altura para o QR
     const padV = Math.max(D(1), 8);                                   // margem de cima/baixo menor → logo e descrição maiores
     const codeH = Math.max(Math.min(D(d.h * 0.11), D(4.5)), 18), capH = Math.max(Math.min(D(d.h * 0.05), D(2.2)), 12), gap = D(0.5);
