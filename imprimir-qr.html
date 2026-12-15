@@ -437,18 +437,36 @@ const BP_BASES = location.protocol === 'https:'
   : ['http://localhost:9100/', 'http://127.0.0.1:9100/', 'https://localhost:9101/'];
 let zebraBase = null, zebraDev = null;
 
+// Monta o dispositivo igual ao kit oficial (BrowserPrint.js): campos copiados um a um + version 2
+function normDev(o) {
+  if (!o) return null;
+  if (Array.isArray(o)) return normDev(o.find(x => /zd220/i.test(x && x.name || '')) || o.find(x => x && x.deviceType === 'printer') || o[0]);
+  if (typeof o === 'object' && !o.name) return normDev(o.printer || o.device || o.default || Object.values(o).find(v => v && typeof v === 'object'));
+  if (!o.name) return null;
+  return { name: o.name, uid: o.uid, connection: o.connection, deviceType: o.deviceType || 'printer', version: 2, provider: o.provider, manufacturer: o.manufacturer };
+}
+const lerJson = t => { try { return JSON.parse(t); } catch (_) { return null; } };
+
 async function detectarZebra() {
   const st = $('zpl-status');
   if (zebraDev) { st.innerHTML = `✅ Pronto para imprimir na <b>${esc(zebraDev.name)}</b> (Zebra Browser Print).`; return zebraDev; }
   for (const base of BP_BASES) {
-    try {
-      const r = await fetch(base + 'default?type=printer', { method: 'GET' });
-      const txt = (await r.text()).trim();
-      if (!txt) { st.innerHTML = '⚠️ Zebra Browser Print encontrado, mas sem impressora padrão. Abra o Browser Print (ícone perto do relógio) → <i>Settings</i> → escolha a ZD220.'; zebraBase = base; return null; }
-      zebraBase = base; zebraDev = JSON.parse(txt);
-      st.innerHTML = `✅ Pronto para imprimir na <b>${esc(zebraDev.name)}</b> (Zebra Browser Print).`;
-      return zebraDev;
-    } catch (_) {}
+    let txt;
+    try { txt = (await (await fetch(base + 'default?type=printer')).text()).trim(); } catch (_) { continue; }
+    zebraBase = base;
+    console.log('Browser Print /default:', txt);
+    let dev = normDev(lerJson(txt));
+    if (!dev) {                                     // sem padrão (ou formato diferente): procura na lista de dispositivos
+      try {
+        const lista = (await (await fetch(base + 'available')).text()).trim();
+        console.log('Browser Print /available:', lista);
+        dev = normDev(lerJson(lista));
+      } catch (_) {}
+    }
+    if (!dev) { st.innerHTML = '⚠️ Zebra Browser Print encontrado, mas nenhuma impressora. Abra o Browser Print (ícone perto do relógio) → <i>Settings</i> → <i>Default Devices</i> → escolha a ZD220.'; return null; }
+    zebraDev = dev;
+    st.innerHTML = `✅ Pronto para imprimir na <b>${esc(dev.name)}</b> (Zebra Browser Print).`;
+    return dev;
   }
   st.innerHTML = 'ℹ️ Zebra Browser Print não encontrado neste computador. Instale o app gratuito <a href="https://www.zebra.com/us/en/support-downloads/printer-software/by-request-software.html" target="_blank" rel="noopener">Zebra Browser Print</a> para enviar com 1 clique, ou use <b>Baixar arquivo ZPL</b>.';
   return null;
@@ -462,7 +480,7 @@ async function enviarZebra() {
   let detalhe = '';
   for (const base of [zebraBase, ...BP_BASES.filter(b => b !== zebraBase)]) {
     try {
-      const r = await fetch(base + 'write', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: corpo });
+      const r = await fetch(base + 'write', { method: 'POST', body: corpo });   // igual ao kit: texto JSON, sem cabeçalho extra
       const txt = (await r.text()).trim();
       if (r.ok) { zebraBase = base; alert(`Enviado para a ${dev.name}: ${sel.size} etiqueta(s).`); return; }
       detalhe = `${base} → HTTP ${r.status}${txt ? ': ' + txt : ''}`;
