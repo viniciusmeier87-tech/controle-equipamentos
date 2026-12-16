@@ -238,42 +238,6 @@
   <section id="sec-saida" class="section" role="tabpanel">
     <div class="stats" id="saida-stats"></div>
     <div class="card">
-      <div class="card-title">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        Registrar saída de equipamento
-      </div>
-      <div class="form-grid">
-        <div class="form-group">
-          <label for="s-data">Data de entrega <span class="req">*</span></label>
-          <input type="date" id="s-data" />
-        </div>
-        <div class="form-group">
-          <label for="s-equip">Equipamento <span class="req">*</span></label>
-          <select id="s-equip"></select>
-        </div>
-        <div class="form-group">
-          <label for="s-tecnico">Técnico responsável <span class="req">*</span></label>
-          <select id="s-tecnico"></select>
-        </div>
-        <div class="form-group">
-          <label for="s-issak">Responsável</label>
-          <select id="s-issak">
-            <option>Vinicius</option>
-            <option>Issak</option>
-          </select>
-        </div>
-        <div class="form-group full">
-          <label for="s-projeto">Número da OS <span class="req">*</span></label>
-          <input type="text" id="s-projeto" inputmode="numeric" autocomplete="off" placeholder="Ex.: 4659" />
-          <span class="field-hint">Só o número. O registro fica como "OS 4659" e os dados do MP vão direto para a pasta dessa OS.</span>
-        </div>
-      </div>
-      <div class="btn-row">
-        <button class="btn primary" onclick="registrarSaida()">Registrar saída</button>
-        <button class="btn secondary" onclick="limparFormSaida()">Limpar</button>
-      </div>
-    </div>
-    <div class="card">
       <div class="card-title-row">
         <div class="card-title" style="margin-bottom:0;">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
@@ -284,7 +248,7 @@
           <span><i class="dot atraso"></i>Calib. expirando</span>
         </div>
       </div>
-      <p class="card-hint">Clique no equipamento para selecioná-lo no formulário acima. Equipamentos em campo ou com calibração vencida não aparecem.</p>
+      <p class="card-hint">Clique no equipamento para registrar a saída manual. Equipamentos em campo ou com calibração vencida não aparecem.</p>
       <div class="cat-chips" id="saida-cats"></div>
       <div class="qa-grid" id="saida-grid"></div>
     </div>
@@ -487,6 +451,51 @@
   </section>
 </div>
 
+<!-- MODAL SAÍDA MANUAL (aba Saída) -->
+<div id="saida-manual-overlay" class="modal-overlay" onclick="if(event.target===this)fecharSaidaManual()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sm-titulo">
+    <div class="modal-header">
+      <h2 id="sm-titulo">Registrar saída de equipamento</h2>
+      <button class="modal-close" type="button" onclick="fecharSaidaManual()" aria-label="Fechar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-equip" id="sm-equip-info"></div>
+      <div class="form-grid" style="margin-top:1rem;">
+        <div class="form-group" style="display:none;">
+          <label for="s-equip">Equipamento</label>
+          <select id="s-equip"></select>
+        </div>
+        <div class="form-group">
+          <label for="s-data">Data de entrega <span class="req">*</span></label>
+          <input type="date" id="s-data" />
+        </div>
+        <div class="form-group">
+          <label for="s-tecnico">Técnico responsável <span class="req">*</span></label>
+          <select id="s-tecnico"></select>
+        </div>
+        <div class="form-group">
+          <label for="s-issak">Responsável</label>
+          <select id="s-issak">
+            <option>Vinicius</option>
+            <option>Issak</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="s-projeto">Número da OS <span class="req">*</span></label>
+          <input type="text" id="s-projeto" inputmode="numeric" autocomplete="off" placeholder="Ex.: 4659" />
+        </div>
+      </div>
+      <span class="field-hint">Só o número. O registro fica como "OS 4659" e os dados do MP vão direto para a pasta dessa OS.</span>
+    </div>
+    <div class="modal-footer">
+      <button class="btn secondary" type="button" onclick="fecharSaidaManual()">Cancelar</button>
+      <button class="btn primary" type="button" onclick="registrarSaida()">Registrar saída</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL DEVOLUÇÃO -->
 <div id="modal-overlay" class="modal-overlay" onclick="closeModal(event)">
   <div class="modal modal-lg" role="dialog" aria-modal="true">
@@ -657,8 +666,34 @@
       const n = numeroOS();
       if (!n) { inp.classList.add('error-field'); showToast('Informe o número da OS.', true); return; }
       inp.value = 'OS ' + n;
-      return _registrarSaida();
+      const antes = records.length;
+      return Promise.resolve(_registrarSaida()).then(r => {
+        if (records.length > antes) fecharSaidaManual(); else if (inp.value === 'OS ' + n) inp.value = n;
+        return r;
+      });
     };
+    // Abre a janela de saída manual para o equipamento clicado
+    window.abrirSaidaManual = function (codigo) {
+      const eq = equipamentos.find(e => e.codigo === codigo);
+      const sel = document.getElementById('s-equip');
+      sel.value = codigo;
+      limparFormSaida();
+      inp.classList.remove('error-field');
+      document.getElementById('sm-equip-info').innerHTML =
+        '<div class="modal-equip-name">' + escHtml(codigo) + '</div><div class="modal-equip-meta">' +
+        escHtml([eq && eq.modelo, eq && eq.numero_serie && 'Série ' + eq.numero_serie, eq && 'Calibração: ' + calibracaoLabel(eq.validade_calibracao)].filter(Boolean).join(' · ')) + '</div>';
+      document.getElementById('saida-manual-overlay').classList.add('open');
+      setTimeout(() => inp.focus(), 50);
+    };
+    window.fecharSaidaManual = function () {
+      document.getElementById('saida-manual-overlay').classList.remove('open');
+    };
+    document.addEventListener('keydown', e => {
+      const ov = document.getElementById('saida-manual-overlay');
+      if (!ov.classList.contains('open')) return;
+      if (e.key === 'Escape') fecharSaidaManual();
+      if (e.key === 'Enter' && e.target === inp) registrarSaida();
+    });
   })();
 </script>
 <script src="historico.js"></script>

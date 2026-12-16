@@ -3,7 +3,7 @@
 // Indicadores no topo + grade de cartões por equipamento, com filtro por situação e por categoria.
 // Usa situacaoEquip(), chipsCategoria(), nomeCategoria() e abrirAcaoEquip() do qr.js.
 // Também substitui filtrarEmUso(): a aba Devolução usa os mesmos cartões.
-// Aba Saída: indicadores no topo e cartões dos equipamentos disponíveis (clique seleciona no formulário).
+// Aba Saída: indicadores no topo e cartões dos equipamentos disponíveis (clique abre a janela de saída manual).
 
 let painelStatus = '';   // '' | 'campo' | 'atraso' | 'vencido' | 'alerta' | 'disponivel'
 let painelCat    = '';
@@ -124,15 +124,14 @@ function renderSaida() {
   document.getElementById('saida-cats').innerHTML = [`<button class="cat-chip ${saidaCat === '' ? 'active' : ''}" data-scat="">Todos <span>${disp.length}</span></button>`]
     .concat(Object.keys(cont).sort().map(p => `<button class="cat-chip ${saidaCat === p ? 'active' : ''}" data-scat="${p}">${escHtml(nomeCategoria(p))} <span>${cont[p]}</span></button>`)).join('');
 
-  const sel = document.getElementById('s-equip').value;
   const lista = disp.filter(x => !saidaCat || prefixoEquip(x.e.codigo) === saidaCat)
     .sort((a, b) => a.e.codigo.localeCompare(b.e.codigo, 'pt-BR', { numeric: true }));
   const grid = document.getElementById('saida-grid');
   if (!lista.length) { grid.innerHTML = '<div class="empty">Nenhum equipamento disponível.</div>'; return; }
-  grid.innerHTML = lista.map(({ e, s }) => `<button class="qa-card st-${s.key}${e.codigo === sel ? ' sel' : ''}" data-scod="${escHtml(e.codigo)}" title="Selecionar ${escHtml(e.codigo)} para a saída">
+  grid.innerHTML = lista.map(({ e, s }) => `<button class="qa-card st-${s.key}" data-scod="${escHtml(e.codigo)}" title="Registrar saída de ${escHtml(e.codigo)}">
       <div class="qa-top"><span class="qa-code">${escHtml(e.codigo)}</span><span class="qa-dot"></span></div>
       <div class="qa-sub">${escHtml(e.modelo || nomeCategoria(prefixoEquip(e.codigo), true))}</div>
-      <div class="qa-status">${s.key === 'alerta' ? escHtml(calibracaoLabel(e.validade_calibracao)) : e.codigo === sel ? 'Selecionado' : 'Disponível'}</div>
+      <div class="qa-status">${s.key === 'alerta' ? escHtml(calibracaoLabel(e.validade_calibracao)) : 'Disponível'}</div>
     </button>`).join('');
 }
 
@@ -150,12 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('saida-grid')?.addEventListener('click', e => {
     const c = e.target.closest('[data-scod]'); if (!c) return;
-    const sel = document.getElementById('s-equip');
-    sel.value = c.dataset.scod;
-    sel.dispatchEvent(new Event('change'));
-    renderSaida();
-    sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    document.getElementById('s-projeto').focus({ preventScroll: true });
+    abrirSaidaManual(c.dataset.scod);
   });
   document.getElementById('s-equip')?.addEventListener('change', renderSaida);
 
