@@ -16,6 +16,10 @@ const iso = d => `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTC
 const nf  = (v, d) => v.toFixed(d).replace('.', ',');
 
 let lotes = [], raiz = null, pastasOS = [], iniciado = false;
+let mpDir = null;   // unidade do MP aberta com permissão de alteração (permite apagar depois de salvar)
+const iguais = (a, b) => { a = new Uint8Array(a); b = new Uint8Array(b); if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+const pref = (k, d) => { try { const v = localStorage.getItem('dadosmp-' + k); return v === null ? d : v === '1'; } catch (_) { return d; } };
+const setPref = (k, v) => { try { localStorage.setItem('dadosmp-' + k, v ? '1' : '0'); } catch (_) {} };
 
 // ── Leitura do arquivo .LOG ──
 function parseLog(nome, buf) {
@@ -187,23 +191,44 @@ const logMp = (t, c) => { const d = document.createElement('div'); d.className =
 function agrupar() { const g = {}; for (const l of lotes.filter(x => x.rows.length && x.on)) (g[l.os] = g[l.os] || []).push(l); return g; }
 
 // Guarda os arquivos .LOG originais em <OS>/<subpasta>/brutos (não sobrescreve um arquivo diferente)
+// e confere a cópia byte a byte. Devolve os lotes cuja cópia foi conferida.
 async function salvarBrutos(dir, lista) {
   const b = await dir.getDirectoryHandle('brutos', { create: true });
-  let n = 0;
+  const conferidos = [];
   for (const l of lista) {
     const base = l.nomeOriginal.replace(/\.log$/i, ''), ext = (l.nomeOriginal.match(/\.log$/i) || ['.LOG'])[0];
     let nome = l.nomeOriginal, k = 2, igual = false;
     while (true) {
       try {
         const f = await (await b.getFileHandle(nome)).getFile();
-        if (f.size === l.bruto.byteLength && new Uint8Array(await f.arrayBuffer()).every((v, i) => v === new Uint8Array(l.bruto)[i])) { igual = true; break; }
+        if (iguais(await f.arrayBuffer(), l.bruto)) { igual = true; break; }
         nome = `${base} (${k++})${ext}`;
       } catch (_) { break; }
     }
     if (!igual) { const w = await (await b.getFileHandle(nome, { create: true })).createWritable(); await w.write(l.bruto); await w.close(); }
-    n++;
+    const copia = await (await b.getFileHandle(nome)).getFile();
+    if (iguais(await copia.arrayBuffer(), l.bruto)) { l.copiaConferida = `brutos/${nome}`; conferidos.push(l); }
   }
-  return n;
+  return conferidos;
+}
+
+// Apaga do MP os .LOG cuja planilha foi salva e cuja cópia em "brutos" foi conferida
+async function apagarDoMp(lista) {
+  if (!mpDir || !$m('mp-apagar').checked) return;
+  const alvo = lista.filter(l => l.doMp && l.copiaConferida);
+  if (!alvo.length) return;
+  if ($m('mp-confirmar').checked && !confirm(`Apagar ${alvo.length} arquivo(s) do MP?\n\n${alvo.map(l => `${l.nomeOriginal} (${l.poco})`).join('\n')}\n\nAs cópias já estão salvas em "brutos" na pasta da OS.`)) { logMp('Nada foi apagado do MP.'); return; }
+  try { if (await mpDir.requestPermission({ mode: 'readwrite' }) !== 'granted') { logMp('✗ Sem permissão para apagar no MP. Apague à mão pelo D:.', 'bad'); return; } } catch (_) {}
+  let n = 0;
+  for (const l of alvo) {
+    try {
+      const atual = await (await mpDir.getFileHandle(l.nomeOriginal)).getFile();
+      if (!iguais(await atual.arrayBuffer(), l.bruto)) { logMp(`✗ ${l.nomeOriginal} mudou no MP depois de lido; não foi apagado.`, 'bad'); continue; }
+      await mpDir.removeEntry(l.nomeOriginal);
+      l.apagado = true; n++;
+    } catch (err) { logMp(`✗ ${l.nomeOriginal}: não foi possível apagar (${err.message || err}).`, 'bad'); }
+  }
+  if (n) logMp(`🗑 ${n} arquivo(s) apagado(s) do MP: ${alvo.filter(l => l.apagado).map(l => l.nomeOriginal).join(', ')}`, 'ok');
 }
 
 async function salvar() {
@@ -212,6 +237,7 @@ async function salvar() {
   try { if (await raiz.requestPermission({ mode: 'readwrite' }) !== 'granted') { showToast('Permissão de gravação negada.', true); return; } } catch (_) {}
   setLoading(true);
   let ok = 0, erro = 0;
+  const salvos = [];
   for (const [os, lista] of Object.entries(agrupar())) {
     try {
       let dir = await raiz.getDirectoryHandle(os);
@@ -222,21 +248,39 @@ async function salvar() {
       const dados = XLSX.write(planilha(lista, os), { bookType: 'xlsx', type: 'array' });
       const w = await (await dir.getFileHandle(nome, { create: true })).createWritable();
       await w.write(dados); await w.close();
-      const nb = await salvarBrutos(dir, lista);
-      logMp(`✓ ${os}${sub ? ' › ' + sub : ''} › ${nome}  (${lista.map(l => l.poco).join(', ')}) + ${nb} .LOG em brutos`, 'ok'); ok++;
+      const conf = await salvarBrutos(dir, lista);
+      salvos.push(...conf);
+      logMp(`✓ ${os}${sub ? ' › ' + sub : ''} › ${nome}  (${lista.map(l => l.poco).join(', ')}) + ${conf.length} .LOG em brutos`, 'ok'); ok++;
     } catch (err) { logMp(`✗ ${os}: ${err.message || err}`, 'bad'); erro++; }
   }
   setLoading(false);
   showToast(erro ? `${ok} planilha(s) salva(s), ${erro} com erro.` : `${ok} planilha(s) salva(s) nas pastas das OS.`, !!erro);
+  await apagarDoMp(salvos);
+  if (salvos.some(l => l.apagado)) { lotes = lotes.filter(l => !l.apagado); renderLotes(); }
 }
 function baixar() {
   if (typeof XLSX === 'undefined') { showToast('Gerador de planilhas não carregou. Verifique a internet.', true); return; }
   for (const [os, lista] of Object.entries(agrupar())) XLSX.writeFile(planilha(lista, os), nomeArq(lista, os));
 }
 
-async function abrirArquivos(files) {
+async function abrirUnidadeMp() {
+  if (!window.showDirectoryPicker) { showToast('Este navegador não abre pastas. Use o Edge ou o Chrome no computador.', true); return; }
+  let d;
+  try { d = await showDirectoryPicker({ id: 'unidade-mp', mode: 'readwrite' }); }
+  catch (err) { if (err.name !== 'AbortError') showToast('O navegador não deixou abrir essa unidade. Use "Escolher arquivos" e apague à mão pelo D:.', true); return; }
+  const files = [];
+  for await (const [n, h] of d.entries()) if (h.kind === 'file' && /\.log$/i.test(n)) files.push(await h.getFile());
+  if (!files.length) { showToast(`Nenhum arquivo .LOG em "${d.name}". Escolha a unidade do MP (ex.: D:).`, true); return; }
+  mpDir = d;
+  $m('mp-files').value = '';
+  await abrirArquivos(files, true);
+  $m('mp-unidade-info').textContent = `Lido de ${d.name || 'unidade do MP'} · os arquivos podem ser apagados do MP depois de salvos.`;
+}
+
+async function abrirArquivos(files, doMp = false) {
+  if (!doMp) { mpDir = null; const i = $m('mp-unidade-info'); if (i) i.textContent = 'Arquivos escolhidos um a um: não serão apagados do MP.'; }
   const out = [];
-  for (const f of files) { if (!/\.log$/i.test(f.name)) continue; const p = parseLog(f.name, await f.arrayBuffer()); if (p) out.push(p); }
+  for (const f of files) { if (!/\.log$/i.test(f.name)) continue; const p = parseLog(f.name, await f.arrayBuffer()); if (p) { p.doMp = doMp; out.push(p); } }
   out.sort((a, b) => a.arquivo.localeCompare(b.arquivo));
   lotes = out; vincular(); renderLotes();
   const n = out.filter(l => l.rows.length).length;
@@ -245,6 +289,16 @@ async function abrirArquivos(files) {
 
 function iniciar() {
   iniciado = true;
+  // Botão para abrir a unidade do MP (permite apagar depois de salvar)
+  $m('mp-files').insertAdjacentHTML('beforebegin', '<div class="mp-pasta-row" style="margin-bottom:6px"><button class="btn primary small" id="mp-btn-unidade" type="button">Abrir unidade do MP (D:)</button><span class="field-hint">ou escolha os arquivos:</span></div>');
+  $m('mp-files').insertAdjacentHTML('afterend', '<span class="field-hint" id="mp-unidade-info"></span>');
+  $m('mp-btn-unidade').onclick = abrirUnidadeMp;
+  $m('mp-btn-salvar').parentElement.insertAdjacentHTML('beforebegin', `<div class="mp-opcoes">
+    <label><input type="checkbox" id="mp-apagar"${pref('apagar', true) ? ' checked' : ''}> Apagar do MP depois de salvar (só quando aberto pela unidade)</label>
+    <label><input type="checkbox" id="mp-confirmar"${pref('confirmar', true) ? ' checked' : ''}> Perguntar antes de apagar</label></div>`);
+  $m('mp-apagar').addEventListener('change', e => { setPref('apagar', e.target.checked); $m('mp-confirmar').disabled = !e.target.checked; });
+  $m('mp-confirmar').addEventListener('change', e => setPref('confirmar', e.target.checked));
+  $m('mp-confirmar').disabled = !$m('mp-apagar').checked;
   $m('mp-files').addEventListener('change', e => abrirArquivos([...e.target.files]));
   $m('mp-equip').addEventListener('change', () => { try { localStorage.setItem('dadosmp-equip', $m('mp-equip').value); } catch (_) {} infoEquip(); vincular(); renderLotes(); });
   $m('mp-btn-pasta').onclick = escolherPasta;
@@ -295,7 +349,9 @@ css.textContent = `
 .mp-campo{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--gray-500)}
 .mp-campo input,.mp-campo select{width:100%;max-width:none;font-size:12px;padding:5px 7px}
 .mp-card details summary{cursor:pointer;font-size:11px;color:var(--gray-500)}
-.mp-card .records-table td{padding:4px 6px}`;
+.mp-card .records-table td{padding:4px 6px}
+.mp-opcoes{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:12px;color:var(--gray-600)}
+.mp-opcoes label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}`;
 document.head.appendChild(css);
 
 // Renderiza a aba quando ela estiver ativa (sem alterar o app.js)
