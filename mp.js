@@ -28,7 +28,7 @@ function parseLog(nome, buf) {
     const o = 16 + k * 70, raw = [0,1,2,3,4,5].map(j => s24(b, o + 14 + j * 3));
     rows.push({ d: new Date(T0 + dv.getUint32(o, true) * 1000), t: 5.55697962e-5 * raw[0] - 17.7884926, ph: raw[2] / 1e4, orp: raw[3] / 1000, ec: raw[4] / 10 });
   }
-  return { arquivo: nome.replace(/\.log$/i, ''), poco: (h.split('\n')[1] || '').trim(), rows, on: true, os: '', tec: '', reg: null, osManual: false, tecManual: false };
+  return { nomeOriginal: nome, bruto: buf, arquivo: nome.replace(/\.log$/i, ''), poco: (h.split('\n')[1] || '').trim(), rows, on: true, os: '', tec: '', reg: null, osManual: false, tecManual: false };
 }
 function vals(r) {
   const tc = num($m('mp-tc').value) || 0, tr = num($m('mp-tr').value) || 25;
@@ -186,6 +186,26 @@ const nomeArq = (lista, os) => { const n = (os.match(/^OS (\d+)/) || [])[1]; ret
 const logMp = (t, c) => { const d = document.createElement('div'); d.className = c || ''; d.textContent = t; $m('mp-log').append(d); };
 function agrupar() { const g = {}; for (const l of lotes.filter(x => x.rows.length && x.on)) (g[l.os] = g[l.os] || []).push(l); return g; }
 
+// Guarda os arquivos .LOG originais em <OS>/<subpasta>/brutos (não sobrescreve um arquivo diferente)
+async function salvarBrutos(dir, lista) {
+  const b = await dir.getDirectoryHandle('brutos', { create: true });
+  let n = 0;
+  for (const l of lista) {
+    const base = l.nomeOriginal.replace(/\.log$/i, ''), ext = (l.nomeOriginal.match(/\.log$/i) || ['.LOG'])[0];
+    let nome = l.nomeOriginal, k = 2, igual = false;
+    while (true) {
+      try {
+        const f = await (await b.getFileHandle(nome)).getFile();
+        if (f.size === l.bruto.byteLength && new Uint8Array(await f.arrayBuffer()).every((v, i) => v === new Uint8Array(l.bruto)[i])) { igual = true; break; }
+        nome = `${base} (${k++})${ext}`;
+      } catch (_) { break; }
+    }
+    if (!igual) { const w = await (await b.getFileHandle(nome, { create: true })).createWritable(); await w.write(l.bruto); await w.close(); }
+    n++;
+  }
+  return n;
+}
+
 async function salvar() {
   if (typeof XLSX === 'undefined') { showToast('Gerador de planilhas não carregou. Verifique a internet.', true); return; }
   $m('mp-log').textContent = '';
@@ -202,7 +222,8 @@ async function salvar() {
       const dados = XLSX.write(planilha(lista, os), { bookType: 'xlsx', type: 'array' });
       const w = await (await dir.getFileHandle(nome, { create: true })).createWritable();
       await w.write(dados); await w.close();
-      logMp(`✓ ${os}${sub ? ' › ' + sub : ''} › ${nome}  (${lista.map(l => l.poco).join(', ')})`, 'ok'); ok++;
+      const nb = await salvarBrutos(dir, lista);
+      logMp(`✓ ${os}${sub ? ' › ' + sub : ''} › ${nome}  (${lista.map(l => l.poco).join(', ')}) + ${nb} .LOG em brutos`, 'ok'); ok++;
     } catch (err) { logMp(`✗ ${os}: ${err.message || err}`, 'bad'); erro++; }
   }
   setLoading(false);
