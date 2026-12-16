@@ -1,12 +1,11 @@
 // ── Histórico (versão interativa) ─────────────────────────────────────────────
 // Substitui renderHistorico() e exportarCSV() do app.js (este arquivo é carregado depois).
-// Filtro por status em botões, período, ordenação por coluna e detalhes ao clicar na linha.
+// Registros em cartões (mesmo layout do Painel), filtro por status, período, ordenação e detalhes ao clicar.
 // A coluna "Ensaios" foi retirada da tela e do CSV.
 // Permite corrigir o equipamento e a OS (projeto) de um registro já feito (botão ✎).
 
 let histStatus = '';                       // '' | 'Em uso' | 'Em atraso' | 'Devolvido'
-let histSort   = { campo: 'data_saida', dir: -1 };
-const histAbertos = new Set();             // ids com detalhes expandidos
+let histLimite = 120;                      // cartões desenhados por vez ("Mostrar mais" aumenta)
 
 const histEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const histDias = r => r.data_retorno ? diasEmUso(r.data_saida, r.data_retorno) : diasEmUso(r.data_saida);
@@ -29,14 +28,13 @@ function histFiltrados(ignorarStatus = false) {
 }
 
 function histOrdenar(lista) {
-  const { campo, dir } = histSort;
-  const val = r => campo === 'dias' ? histDias(r) : campo === 'status' ? getStatus(r) : (r[campo] || '');
+  const [campo, d] = (document.getElementById('hist-ordem')?.value || 'data_saida:-1').split(':');
+  const dir = Number(d) || -1;
+  const val = r => campo === 'dias' ? histDias(r) : (r[campo] || '');
   return lista.slice().sort((a, b) => {
     const x = val(a), y = val(b);
-    if (campo === 'data_retorno') {            // em uso (sem devolução) sempre por último na ordem crescente
-      if (!x && y) return dir;  if (x && !y) return -dir;
-    }
-    return (x > y ? 1 : x < y ? -1 : 0) * dir;
+    const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR', { numeric: true });
+    return c * dir || (b.data_saida || '').localeCompare(a.data_saida || '');
   });
 }
 
@@ -58,46 +56,76 @@ function renderHistorico() {
   const algumFiltro = histStatus || ['hist-search','filt-equip','filt-tecnico','hist-de','hist-ate'].some(id => document.getElementById(id).value);
   document.getElementById('hist-limpar').style.display = algumFiltro ? '' : 'none';
 
-  // Cabeçalho ordenável
-  document.querySelectorAll('#hist-table th[data-sort]').forEach(th => {
-    const ativo = th.dataset.sort === histSort.campo;
-    th.classList.toggle('sorted', ativo);
-    th.dataset.dir = ativo ? (histSort.dir > 0 ? 'asc' : 'desc') : '';
-    th.setAttribute('aria-sort', ativo ? (histSort.dir > 0 ? 'ascending' : 'descending') : 'none');
-  });
-
   const lista = histOrdenar(histFiltrados());
   document.getElementById('hist-contagem').textContent = `${lista.length} registro${lista.length !== 1 ? 's' : ''}`;
 
-  const tbody = document.getElementById('hist-tbody');
-  if (!lista.length) { tbody.innerHTML = '<tr><td colspan="8"><div class="empty">Nenhum registro encontrado.</div></td></tr>'; return; }
+  const grid = document.getElementById('hist-tbody');
+  if (!lista.length) { grid.innerHTML = '<div class="empty">Nenhum registro encontrado.</div>'; return; }
 
-  tbody.innerHTML = lista.map(r => {
-    const st = getStatus(r), dias = histDias(r), aberto = histAbertos.has(r.id);
+  // Limite de cartões desenhados de uma vez (o resto aparece com "Mostrar mais")
+  const vis = lista.slice(0, histLimite);
+  grid.innerHTML = vis.map(r => {
+    const st = getStatus(r), dias = histDias(r);
     const chk = histChecklist(r);
     const pend = chk && !Object.values(chk).every(v => v.resposta === 'sim');
-    const linha = `<tr class="hist-row${aberto ? ' open' : ''}" data-id="${r.id}" tabindex="0" aria-expanded="${aberto}">
-      <td><span class="chip">${histEsc(r.equipamento)}</span></td>
-      <td class="hist-proj" title="${histEsc(r.projeto || '')}">${histEsc(r.projeto || '—')}</td>
-      <td>${histEsc(r.tecnico || '—')}</td>
-      <td>${formatDate(r.data_saida)}</td>
-      <td>${formatDate(r.data_retorno)}</td>
-      <td class="hist-num">${dias}</td>
-      <td><span class="badge ${badgeClass(st)}">${st}</span>${pend ? ' <span class="hist-pend" title="Checklist de recebimento com pendências">⚠</span>' : ''}</td>
-      <td class="hist-acao"><button class="btn-icon edit hist-edit" data-editar="${r.id}" title="Alterar equipamento / OS" aria-label="Alterar equipamento ou OS de ${histEsc(r.equipamento)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>${!r.data_retorno ? `<button class="btn danger devolver" data-devolver="${r.id}">Devolver</button>` : `<span class="hist-seta" aria-hidden="true">›</span>`}</td>
-    </tr>`;
-    if (!aberto) return linha;
-    const itens = chk ? [['limpo','Limpo'],['funcionando','Funcionando'],['kit','Kit completo']].map(([k, rot]) => {
-      const v = chk[k]; if (!v) return '';
-      return `<li class="${v.resposta === 'sim' ? 'ok' : 'nok'}">${v.resposta === 'sim' ? '✓' : '✗'} ${rot}${v.justificativa ? ` — <em>${histEsc(v.justificativa)}</em>` : ''}</li>`;
-    }).join('') : '';
-    return linha + `<tr class="hist-det"><td colspan="8"><div class="hist-det-grid">
+    const cls = st === 'Devolvido' ? 'st-devolvido' : st === 'Em atraso' ? 'st-atraso' : 'st-campo';
+    return `<div class="qa-card hist-card ${cls}" data-id="${r.id}" role="button" tabindex="0" aria-label="Detalhes do registro ${histEsc(r.equipamento)}">
+      <div class="qa-top"><span class="qa-code">${histEsc(r.equipamento)}</span><span class="badge ${badgeClass(st)}">${st}${pend ? ' ⚠' : ''}</span></div>
+      <div class="hist-os" title="${histEsc(r.projeto || '')}">${histEsc(r.projeto || 'sem OS')}</div>
+      <div class="qa-sub">${histEsc(r.tecnico || '—')}</div>
+      <div class="qa-sub">${formatDate(r.data_saida)} → ${r.data_retorno ? formatDate(r.data_retorno) : 'em uso'} · ${dias} dia${dias !== 1 ? 's' : ''}</div>
+      <div class="hist-acoes">
+        <button class="btn-icon edit" data-editar="${r.id}" title="Alterar equipamento / OS" aria-label="Alterar equipamento ou OS de ${histEsc(r.equipamento)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>
+        ${!r.data_retorno ? `<button class="btn danger devolver" data-devolver="${r.id}">Devolver</button>` : ''}
+      </div>
+    </div>`;
+  }).join('') + (lista.length > vis.length
+    ? `<div class="hist-mais"><button class="btn secondary small" data-mais>Mostrar mais (${lista.length - vis.length} restantes)</button></div>` : '');
+}
+
+// ── Detalhes do registro (ao clicar no cartão) ──
+function abrirDetalheHistorico(id) {
+  const r = records.find(x => x.id === id); if (!r) return;
+  let ov = document.getElementById('hist-det-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'hist-det-overlay';
+    ov.className = 'modal-overlay';
+    ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="hd-titulo">
+      <div class="modal-header"><h2 id="hd-titulo">Registro</h2>
+        <button class="modal-close" type="button" data-fechar aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <div class="modal-body" id="hd-corpo"></div>
+      <div class="modal-footer" id="hd-botoes"></div>
+    </div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => {
+      if (e.target === ov || e.target.closest('[data-fechar]')) { ov.classList.remove('open'); return; }
+      const ed = e.target.closest('[data-editar]'); if (ed) { ov.classList.remove('open'); abrirEdicaoHistorico(Number(ed.dataset.editar)); return; }
+      const dv = e.target.closest('[data-devolver]'); if (dv) { ov.classList.remove('open'); abrirModalDevolucao(Number(dv.dataset.devolver)); }
+    });
+    ov.addEventListener('keydown', e => { if (e.key === 'Escape') ov.classList.remove('open'); });
+  }
+  const st = getStatus(r), dias = histDias(r), chk = histChecklist(r);
+  const itens = chk ? [['limpo','Limpo'],['funcionando','Funcionando'],['kit','Kit completo']].map(([k, rot]) => {
+    const v = chk[k]; if (!v) return '';
+    return `<li class="${v.resposta === 'sim' ? 'ok' : 'nok'}">${v.resposta === 'sim' ? '✓' : '✗'} ${rot}${v.justificativa ? ` — <em>${histEsc(v.justificativa)}</em>` : ''}</li>`;
+  }).join('') : '';
+  ov.querySelector('#hd-corpo').innerHTML = `
+    <div class="modal-equip"><div class="modal-equip-name">${histEsc(r.equipamento)} <span class="badge ${badgeClass(st)}">${st}</span></div>
+      <div class="modal-equip-meta">${histEsc(r.projeto || 'sem OS')}</div></div>
+    <div class="hist-det-grid" style="margin-top:1rem">
+      <div><span>Técnico</span><b>${histEsc(r.tecnico || '—')}</b></div>
+      <div><span>Saída</span><b>${formatDate(r.data_saida)}</b></div>
+      <div><span>Devolução</span><b>${r.data_retorno ? formatDate(r.data_retorno) : 'Em uso'}</b></div>
+      <div><span>Dias</span><b>${dias}</b></div>
       <div><span>Liberado por</span><b>${histEsc(r.issak || '—')}</b></div>
       <div><span>Recebido por</span><b>${histEsc(r.responsavel_recebimento || '—')}</b></div>
       <div><span>Checklist pré-campo</span><b>${r.checklist_saida ? 'Confirmado' : '—'}</b></div>
       <div class="hist-det-chk"><span>Checklist de recebimento</span>${chk ? `<ul>${itens}</ul>` : '<b>—</b>'}</div>
-    </div></td></tr>`;
-  }).join('');
+    </div>`;
+  ov.querySelector('#hd-botoes').innerHTML = `<button class="btn secondary" type="button" data-editar="${r.id}">Alterar equipamento / OS</button>`
+    + (!r.data_retorno ? `<button class="btn primary" type="button" data-devolver="${r.id}">Registrar devolução</button>` : `<button class="btn primary" type="button" data-fechar>Fechar</button>`);
+  ov.classList.add('open');
 }
 
 // ── Alterar equipamento / OS de um registro já feito ──
@@ -204,34 +232,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const b = e.target.closest('[data-st]'); if (!b) return;
     histStatus = b.dataset.st; renderHistorico();
   });
-  document.querySelectorAll('#hist-table th[data-sort]').forEach(th => {
-    th.tabIndex = 0;
-    const ordenar = () => {
-      const c = th.dataset.sort;
-      histSort = histSort.campo === c ? { campo: c, dir: -histSort.dir } : { campo: c, dir: ['data_saida','data_retorno','dias'].includes(c) ? -1 : 1 };
-      renderHistorico();
-    };
-    th.addEventListener('click', ordenar);
-    th.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ordenar(); } });
-  });
-  const tbody = document.getElementById('hist-tbody');
-  const alternar = tr => { const id = Number(tr.dataset.id); histAbertos.has(id) ? histAbertos.delete(id) : histAbertos.add(id); renderHistorico(); };
-  tbody.addEventListener('click', e => {
+  const grid = document.getElementById('hist-tbody');
+  grid.addEventListener('click', e => {
+    if (e.target.closest('[data-mais]')) { histLimite += 120; renderHistorico(); return; }
     const dev = e.target.closest('[data-devolver]');
     if (dev) { abrirModalDevolucao(Number(dev.dataset.devolver)); return; }
     const ed = e.target.closest('[data-editar]');
     if (ed) { abrirEdicaoHistorico(Number(ed.dataset.editar)); return; }
-    const tr = e.target.closest('tr.hist-row'); if (tr) alternar(tr);
+    const card = e.target.closest('.hist-card'); if (card) abrirDetalheHistorico(Number(card.dataset.id));
   });
-  tbody.addEventListener('keydown', e => {
-    const tr = e.target.closest('tr.hist-row');
-    if (tr && (e.key === 'Enter' || e.key === ' ') && !e.target.closest('button')) { e.preventDefault(); alternar(tr); }
+  grid.addEventListener('keydown', e => {
+    const card = e.target.closest('.hist-card');
+    if (card && e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirDetalheHistorico(Number(card.dataset.id)); }
   });
 
   // Estilos do histórico
   const css = document.createElement('style');
   css.textContent = `
 .hist-top{margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:none}
+.hist-lista{border-top-left-radius:0;border-top-right-radius:0;border-top:1px solid var(--gray-100)}
 .hist-status{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .hist-st{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:20px;border:1px solid var(--gray-200);background:var(--gray-0);color:var(--gray-600);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s}
 .hist-st span{font-size:11px;font-weight:700;background:var(--gray-100);color:var(--gray-500);border-radius:10px;padding:1px 7px}
@@ -240,34 +259,26 @@ document.addEventListener('DOMContentLoaded', () => {
 .hist-st.on span{background:rgba(255,255,255,.22);color:#fff}
 .hist-st.alerta:not(.on) span{background:var(--red-light);color:var(--red)}
 .hist-periodo{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--gray-500)}
-.hist-periodo input{height:36px;font-size:12px;width:auto}
-.hist-contagem{margin-top:10px;font-size:12px;color:var(--gray-400)}
-.hist-table th[data-sort]{cursor:pointer;user-select:none;white-space:nowrap}
-.hist-table th[data-sort]:hover{color:var(--gray-800)}
-.hist-table th.sorted{color:var(--blue)}
-.hist-table th.sorted::after{content:' ▾'}
-.hist-table th.sorted[data-dir=asc]::after{content:' ▴'}
-.hist-table td{padding:10px 10px}
-.hist-row{cursor:pointer}
-.hist-row:focus-visible td{outline:2px solid var(--blue);outline-offset:-2px}
-.hist-row.open td{background:var(--blue-light)!important;border-bottom-color:transparent}
-#hist-table.hist-table{table-layout:auto}
-.hist-proj{min-width:260px;max-width:440px}
-.hist-num{text-align:right;font-variant-numeric:tabular-nums}
-.hist-acao{text-align:right;width:1%;white-space:nowrap}
-.hist-acao .hist-edit{vertical-align:middle;margin-right:6px}
-.hist-seta{display:inline-block;color:var(--gray-300);font-size:18px;line-height:1;transition:transform .15s}
-.hist-row.open .hist-seta{transform:rotate(90deg);color:var(--blue)}
-.hist-pend{color:var(--amber);font-weight:700}
-.hist-det td{background:var(--gray-50);padding:12px 16px 16px!important;white-space:normal!important}
-.hist-det-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 20px}
+.hist-periodo input,.hist-periodo select{height:36px;font-size:12px;width:auto}
+.hist-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.hist-contagem{font-size:12px;color:var(--gray-400)}
+.hist-wrap{overflow-y:auto}
+.hist-grid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.hist-card{gap:3px;min-height:128px}
+.hist-card .qa-top{gap:8px}
+.hist-card .badge{font-size:10px;padding:2px 8px}
+.hist-os{font-size:12px;font-weight:600;color:var(--gray-800);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hist-card.st-devolvido{background:var(--gray-0)}
+.hist-acoes{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:auto;padding-top:4px}
+.hist-acoes .btn.devolver{padding:4px 10px;font-size:11px}
+.hist-mais{grid-column:1/-1;text-align:center;padding:8px}
+.hist-det-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 20px}
 .hist-det-grid span{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--gray-400);margin-bottom:3px}
 .hist-det-grid b{font-size:13px;font-weight:600;color:var(--gray-800)}
-.hist-det-chk{grid-column:span 2}
+.hist-det-chk{grid-column:1/-1}
 .hist-det-chk ul{list-style:none;margin:0;padding:0;font-size:13px}
 .hist-det-chk li.ok{color:var(--green)}.hist-det-chk li.nok{color:var(--red)}
 .hist-det-chk em{color:var(--gray-600)}
-@media(max-width:700px){.hist-det-chk{grid-column:auto}.hist-proj{max-width:180px}}
-@media(prefers-reduced-motion:reduce){.hist-st,.hist-seta{transition:none}}`;
+@media(prefers-reduced-motion:reduce){.hist-st{transition:none}}`;
   document.head.appendChild(css);
 });

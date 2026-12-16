@@ -3,6 +3,7 @@
 // Indicadores no topo + grade de cartões por equipamento, com filtro por situação e por categoria.
 // Usa situacaoEquip(), chipsCategoria(), nomeCategoria() e abrirAcaoEquip() do qr.js.
 // Também substitui filtrarEmUso(): a aba Devolução usa os mesmos cartões.
+// Aba Saída: indicadores no topo e cartões dos equipamentos disponíveis (clique seleciona no formulário).
 
 let painelStatus = '';   // '' | 'campo' | 'atraso' | 'vencido' | 'alerta' | 'disponivel'
 let painelCat    = '';
@@ -104,7 +105,60 @@ function filtrarEmUso() {
   }).join('');
 }
 
+// ── Saída: indicadores + cartões dos disponíveis ──
+let saidaCat = '';
+function renderSaida() {
+  if (typeof situacaoEquip !== 'function' || !document.getElementById('saida-grid')) return;
+  const sits = equipamentos.map(e => ({ e, s: situacaoEquip(e) }));
+  const n = k => sits.filter(x => x.s.key === k).length;
+  document.getElementById('saida-stats').innerHTML = `
+    <div class="stat"><div class="stat-label">Disponíveis</div><div class="stat-value green">${n('disponivel') + n('alerta')}</div></div>
+    <div class="stat"><div class="stat-label">Em campo</div><div class="stat-value blue">${n('campo') + n('atraso')}</div></div>
+    <div class="stat"><div class="stat-label">Calib. expirando</div><div class="stat-value ${n('alerta') ? 'amber' : ''}">${n('alerta')}</div></div>
+    <div class="stat"><div class="stat-label">Bloqueados (calib. vencida)</div><div class="stat-value ${n('vencido') ? 'red' : ''}">${n('vencido')}</div></div>`;
+
+  const disp = sits.filter(x => x.s.key === 'disponivel' || x.s.key === 'alerta');
+  const cont = {};
+  disp.forEach(x => { const p = prefixoEquip(x.e.codigo); cont[p] = (cont[p] || 0) + 1; });
+  if (saidaCat && !cont[saidaCat]) saidaCat = '';
+  document.getElementById('saida-cats').innerHTML = [`<button class="cat-chip ${saidaCat === '' ? 'active' : ''}" data-scat="">Todos <span>${disp.length}</span></button>`]
+    .concat(Object.keys(cont).sort().map(p => `<button class="cat-chip ${saidaCat === p ? 'active' : ''}" data-scat="${p}">${escHtml(nomeCategoria(p))} <span>${cont[p]}</span></button>`)).join('');
+
+  const sel = document.getElementById('s-equip').value;
+  const lista = disp.filter(x => !saidaCat || prefixoEquip(x.e.codigo) === saidaCat)
+    .sort((a, b) => a.e.codigo.localeCompare(b.e.codigo, 'pt-BR', { numeric: true }));
+  const grid = document.getElementById('saida-grid');
+  if (!lista.length) { grid.innerHTML = '<div class="empty">Nenhum equipamento disponível.</div>'; return; }
+  grid.innerHTML = lista.map(({ e, s }) => `<button class="qa-card st-${s.key}${e.codigo === sel ? ' sel' : ''}" data-scod="${escHtml(e.codigo)}" title="Selecionar ${escHtml(e.codigo)} para a saída">
+      <div class="qa-top"><span class="qa-code">${escHtml(e.codigo)}</span><span class="qa-dot"></span></div>
+      <div class="qa-sub">${escHtml(e.modelo || nomeCategoria(prefixoEquip(e.codigo), true))}</div>
+      <div class="qa-status">${s.key === 'alerta' ? escHtml(calibracaoLabel(e.validade_calibracao)) : e.codigo === sel ? 'Selecionado' : 'Disponível'}</div>
+    </button>`).join('');
+}
+
+// Renderiza a aba Saída quando ela estiver ativa (sem alterar o app.js)
+const _renderAtivaPainel = window.renderActiveSection;
+window.renderActiveSection = function () {
+  _renderAtivaPainel();
+  if (document.getElementById('sec-saida')?.classList.contains('active')) renderSaida();
+};
+
 document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('saida-cats')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-scat]'); if (!b) return;
+    saidaCat = b.dataset.scat; renderSaida();
+  });
+  document.getElementById('saida-grid')?.addEventListener('click', e => {
+    const c = e.target.closest('[data-scod]'); if (!c) return;
+    const sel = document.getElementById('s-equip');
+    sel.value = c.dataset.scod;
+    sel.dispatchEvent(new Event('change'));
+    renderSaida();
+    sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById('s-projeto').focus({ preventScroll: true });
+  });
+  document.getElementById('s-equip')?.addEventListener('change', renderSaida);
+
   document.getElementById('painel-status').addEventListener('click', e => {
     const b = e.target.closest('[data-pst]'); if (!b) return;
     painelStatus = b.dataset.pst; renderDashboard();
@@ -137,6 +191,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const css = document.createElement('style');
-  css.textContent = `#painel-status{margin-bottom:6px}#painel-cats{margin-bottom:12px}#painel-grid .qa-card{min-height:64px}#dev-cats{margin-bottom:12px}#dev-list .qa-card{min-height:78px}`;
+  css.textContent = `#painel-status{margin-bottom:6px}#painel-cats{margin-bottom:12px}#painel-grid .qa-card{min-height:64px}#dev-cats{margin-bottom:12px}#dev-list .qa-card{min-height:78px}#saida-cats{margin-bottom:12px}#saida-grid .qa-card.sel{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-light);background:var(--blue-light)}#saida-grid .qa-card.sel .qa-status{color:var(--blue-dark)}`;
   document.head.appendChild(css);
 });
