@@ -201,8 +201,8 @@ async function onQrLido(texto) {
   if (navigator.vibrate) navigator.vibrate(120);
   const eq = resolverCodigo(texto);
   if (!eq) {
-    const os = lerDadosOS(texto);
-    if (os) { definirOsAtiva(os); showToast(`OS lida: ${textoProjetoOS(os)}. Agora leia o equipamento.`); retomarCamera(); return; }
+    // Fluxo sequencial: 1º equipamento, 2º OS (a OS é lida dentro da tela de saída)
+    if (lerDadosOS(texto)) { showToast('Leia primeiro o QR do equipamento. A OS é lida em seguida.', true); retomarCamera(); return; }
     showToast(`QR lido ("${String(texto).slice(0, 40)}") não corresponde a nenhum equipamento nem a uma OS.`, true);
     retomarCamera();
     return;
@@ -234,6 +234,7 @@ function abrirSaidaRapida(eq) {
 
   document.getElementById('sr-data').value = today();
   pararLeitorOsModal();
+  limparOsAtiva();          // cada saída exige ler a OS de novo, depois do equipamento
   atualizarOsNoModal();
   document.getElementById('sr-check').checked = false;
   ['sr-tecnico', 'sr-issak', 'sr-projeto', 'sr-data'].forEach(id => document.getElementById(id).classList.remove('error-field'));
@@ -247,7 +248,7 @@ function fecharSaidaRapida() {
   pararLeitorOsModal();
   document.getElementById('saida-rapida-overlay').classList.remove('open');
   saidaRapidaEquip = null;
-  if (estavaAberto) retomarCamera();
+  if (estavaAberto) reiniciarLeitor();
 }
 function closeSaidaRapida(e) { if (e.target === document.getElementById('saida-rapida-overlay')) fecharSaidaRapida(); }
 
@@ -272,7 +273,7 @@ async function confirmarSaidaRapida() {
 
   const checklistSaida = `Maleta conferida (equipamento ligando, sonda/cubetas íntegras, soluções padrão e bateria OK) — ${new Date().toLocaleString('pt-BR')}`;
   const ok = await criarRegistroSaida({ data, equip: saidaRapidaEquip, tecnico, issak, projeto, checklist_saida: checklistSaida });
-  if (ok) fecharSaidaRapida();
+  if (ok) { fecharSaidaRapida(); setTimeout(() => showToast('Saída registrada. Leia o próximo equipamento.'), 1500); }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -455,7 +456,7 @@ const OS_CHAVES = {
   local: 'local', endereco: 'local', 'endereço': 'local', ponto: 'local', 'local da coleta': 'local', obra: 'local'
 };
 const OS_STORAGE = 'ellu-os-ativa';
-const OS_VALIDADE_MS = 12 * 3600 * 1000;   // OS lida fica ativa por 12 h
+const OS_VALIDADE_MS = 12 * 3600 * 1000;   // limite de segurança; na prática a OS é limpa ao fechar cada saída
 
 function lerDadosOS(raw) {
   const txt = String(raw || '').trim();
@@ -561,6 +562,14 @@ async function pararLeitorOsModal() {
 // ══════════════════════════════════════════════════════════════════════════════
 function modoLeitor() { return document.documentElement.classList.contains('modo-leitor'); }
 
+// Volta ao início: sem OS associada, tela no topo e câmera pronta para o próximo equipamento
+function reiniciarLeitor() {
+  limparOsAtiva();
+  const q = document.getElementById('qr-manual'); if (q) q.value = '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  retomarCamera();
+}
+
 let retomandoCamera = false;
 function retomarCamera() {
   if (!modoLeitor() || retomandoCamera) return;
@@ -578,12 +587,12 @@ if (typeof fecharModal === 'function') {
   fecharModal = function () {
     const estavaAberto = document.getElementById('modal-overlay').classList.contains('open');
     _fecharModalOriginal();
-    if (estavaAberto) retomarCamera();
+    if (estavaAberto) reiniciarLeitor();
   };
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  renderOsAtiva();
+  limparOsAtiva();          // não reaproveita OS lida em outra saída
   if (!modoLeitor()) return;
   document.getElementById('app-titulo').textContent = 'Leitor de Entrada e Saída';
   document.title = 'Leitor QR — Éllu Ambiental';

@@ -2,6 +2,7 @@
 // Substitui renderHistorico() e exportarCSV() do app.js (este arquivo é carregado depois).
 // Filtro por status em botões, período, ordenação por coluna e detalhes ao clicar na linha.
 // A coluna "Ensaios" foi retirada da tela e do CSV.
+// Permite corrigir o equipamento e a OS (projeto) de um registro já feito (botão ✎).
 
 let histStatus = '';                       // '' | 'Em uso' | 'Em atraso' | 'Devolvido'
 let histSort   = { campo: 'data_saida', dir: -1 };
@@ -83,7 +84,7 @@ function renderHistorico() {
       <td>${formatDate(r.data_retorno)}</td>
       <td class="hist-num">${dias}</td>
       <td><span class="badge ${badgeClass(st)}">${st}</span>${pend ? ' <span class="hist-pend" title="Checklist de recebimento com pendências">⚠</span>' : ''}</td>
-      <td class="hist-acao">${!r.data_retorno ? `<button class="btn danger devolver" data-devolver="${r.id}">Devolver</button>` : `<span class="hist-seta" aria-hidden="true">›</span>`}</td>
+      <td class="hist-acao"><button class="btn-icon edit hist-edit" data-editar="${r.id}" title="Alterar equipamento / OS" aria-label="Alterar equipamento ou OS de ${histEsc(r.equipamento)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>${!r.data_retorno ? `<button class="btn danger devolver" data-devolver="${r.id}">Devolver</button>` : `<span class="hist-seta" aria-hidden="true">›</span>`}</td>
     </tr>`;
     if (!aberto) return linha;
     const itens = chk ? [['limpo','Limpo'],['funcionando','Funcionando'],['kit','Kit completo']].map(([k, rot]) => {
@@ -97,6 +98,81 @@ function renderHistorico() {
       <div class="hist-det-chk"><span>Checklist de recebimento</span>${chk ? `<ul>${itens}</ul>` : '<b>—</b>'}</div>
     </div></td></tr>`;
   }).join('');
+}
+
+// ── Alterar equipamento / OS de um registro já feito ──
+let histEditId = null;
+function histModalEdicao() {
+  let ov = document.getElementById('hist-edit-overlay');
+  if (ov) return ov;
+  ov = document.createElement('div');
+  ov.id = 'hist-edit-overlay';
+  ov.className = 'modal-overlay';
+  ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="he-titulo">
+    <div class="modal-header"><h2 id="he-titulo">Alterar registro</h2>
+      <button class="modal-close" type="button" data-fechar aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="modal-body">
+      <div class="modal-equip" id="he-info"></div>
+      <div class="form-group" style="margin-top:1rem;"><label for="he-equip">Equipamento <span class="req">*</span></label><select id="he-equip"></select></div>
+      <div class="form-group" style="margin-top:10px;"><label for="he-projeto">Projeto / OS <span class="req">*</span></label>
+        <input type="text" id="he-projeto" placeholder="OS 4659 - Nome do projeto ou local" />
+        <span class="field-hint">Comece pelo número da OS: assim os dados do MP vão para a pasta certa.</span></div>
+      <div class="modal-error" id="he-erro" style="display:none;"></div>
+    </div>
+    <div class="modal-footer"><button class="btn secondary" type="button" data-fechar>Cancelar</button><button class="btn primary" type="button" id="he-salvar">Salvar alteração</button></div>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-fechar]')) fecharEdicaoHistorico(); });
+  ov.querySelector('#he-salvar').addEventListener('click', salvarEdicaoHistorico);
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') fecharEdicaoHistorico(); if (e.key === 'Enter' && e.target.id === 'he-projeto') salvarEdicaoHistorico(); });
+  return ov;
+}
+function abrirEdicaoHistorico(id) {
+  const r = records.find(x => x.id === id); if (!r) return;
+  histEditId = id;
+  const ov = histModalEdicao();
+  ov.querySelector('#he-info').innerHTML = `<div class="modal-equip-name">${histEsc(r.equipamento)}</div>
+    <div class="modal-equip-meta">Técnico: ${histEsc(r.tecnico || '—')} · Saída: ${formatDate(r.data_saida)}${r.data_retorno ? ' · Devolução: ' + formatDate(r.data_retorno) : ' · Em uso'}</div>`;
+  const cods = equipamentos.map(e => e.codigo);
+  if (!cods.includes(r.equipamento)) cods.push(r.equipamento);
+  cods.sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  ov.querySelector('#he-equip').innerHTML = cods.map(c => `<option${c === r.equipamento ? ' selected' : ''}>${histEsc(c)}</option>`).join('');
+  ov.querySelector('#he-projeto').value = r.projeto || '';
+  ov.querySelector('#he-erro').style.display = 'none';
+  ov.classList.add('open');
+  setTimeout(() => ov.querySelector('#he-projeto').focus(), 50);
+}
+function fecharEdicaoHistorico() {
+  const ov = document.getElementById('hist-edit-overlay');
+  if (ov) ov.classList.remove('open');
+  histEditId = null;
+}
+async function salvarEdicaoHistorico() {
+  const r = records.find(x => x.id === histEditId); if (!r) return;
+  const ov = document.getElementById('hist-edit-overlay');
+  const equip = ov.querySelector('#he-equip').value;
+  const projeto = ov.querySelector('#he-projeto').value.trim();
+  const erro = msg => { const el = ov.querySelector('#he-erro'); el.textContent = msg; el.style.display = 'block'; };
+  if (!projeto) { erro('Informe o projeto / OS.'); return; }
+  if (equip === r.equipamento && projeto === (r.projeto || '')) { fecharEdicaoHistorico(); return; }
+  // Um equipamento não pode ter duas saídas em aberto
+  if (equip !== r.equipamento && !r.data_retorno) {
+    const outro = records.find(x => x.id !== r.id && x.equipamento === equip && !x.data_retorno);
+    if (outro) { erro(`${equip} já está em uso por ${outro.tecnico} (${outro.projeto || 'sem projeto'}).`); return; }
+  }
+  const mud = [];
+  if (equip !== r.equipamento) mud.push(`Equipamento: ${r.equipamento} → ${equip}`);
+  if (projeto !== (r.projeto || '')) mud.push(`OS: ${r.projeto || '—'} → ${projeto}`);
+  if (!confirm('Confirmar alteração do registro?\n\n' + mud.join('\n'))) return;
+  setLoading(true);
+  try {
+    await sbPatch('registros', `id=eq.${r.id}`, { equipamento: equip, projeto });
+    r.equipamento = equip; r.projeto = projeto;
+    fecharEdicaoHistorico();
+    renderActiveSection();
+    showToast('Registro alterado.');
+  } catch (e) { erro('Não foi possível salvar. Verifique a conexão.'); console.error(e); }
+  setLoading(false);
 }
 
 function limparFiltrosHistorico() {
@@ -143,6 +219,8 @@ document.addEventListener('DOMContentLoaded', () => {
   tbody.addEventListener('click', e => {
     const dev = e.target.closest('[data-devolver]');
     if (dev) { abrirModalDevolucao(Number(dev.dataset.devolver)); return; }
+    const ed = e.target.closest('[data-editar]');
+    if (ed) { abrirEdicaoHistorico(Number(ed.dataset.editar)); return; }
     const tr = e.target.closest('tr.hist-row'); if (tr) alternar(tr);
   });
   tbody.addEventListener('keydown', e => {
@@ -176,7 +254,8 @@ document.addEventListener('DOMContentLoaded', () => {
 #hist-table.hist-table{table-layout:auto}
 .hist-proj{min-width:260px;max-width:440px}
 .hist-num{text-align:right;font-variant-numeric:tabular-nums}
-.hist-acao{text-align:right;width:1%}
+.hist-acao{text-align:right;width:1%;white-space:nowrap}
+.hist-acao .hist-edit{vertical-align:middle;margin-right:6px}
 .hist-seta{display:inline-block;color:var(--gray-300);font-size:18px;line-height:1;transition:transform .15s}
 .hist-row.open .hist-seta{transform:rotate(90deg);color:var(--blue)}
 .hist-pend{color:var(--amber);font-weight:700}
