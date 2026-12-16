@@ -2,6 +2,7 @@
 // Substitui renderDashboard() do app.js (este arquivo é carregado depois).
 // Indicadores no topo + grade de cartões por equipamento, com filtro por situação e por categoria.
 // Usa situacaoEquip(), chipsCategoria(), nomeCategoria() e abrirAcaoEquip() do qr.js.
+// Também substitui filtrarEmUso(): a aba Devolução usa os mesmos cartões.
 
 let painelStatus = '';   // '' | 'campo' | 'atraso' | 'vencido' | 'alerta' | 'disponivel'
 let painelCat    = '';
@@ -71,6 +72,38 @@ function renderDashboard() {
 
 function setPainelCat(p) { painelCat = p; renderDashboard(); }
 
+// ── Devolução no mesmo layout (cartões dos equipamentos em campo) ──
+let devCat = '';
+function filtrarEmUso() {
+  const list = document.getElementById('dev-list');
+  if (!list) return;
+  const q = (document.getElementById('dev-search').value || '').toLowerCase().trim();
+  const pref = c => (String(c || '').toUpperCase().match(/^[A-Z]+/) || ['OUTROS'])[0];
+  const emUso = records.filter(r => !r.data_retorno);
+  const busca = emUso.filter(r => !q || [r.equipamento, r.tecnico, r.projeto, r.issak].some(v => (v || '').toLowerCase().includes(q)));
+
+  // Chips de categoria só com o que está em campo
+  const cont = {};
+  busca.forEach(r => { const p = pref(r.equipamento); cont[p] = (cont[p] || 0) + 1; });
+  if (devCat && !cont[devCat]) devCat = '';
+  const nomeCat = p => typeof nomeCategoria === 'function' ? nomeCategoria(p) : p;
+  document.getElementById('dev-cats').innerHTML = [`<button class="cat-chip ${devCat === '' ? 'active' : ''}" data-dcat="">Todos <span>${busca.length}</span></button>`]
+    .concat(Object.keys(cont).sort().map(p => `<button class="cat-chip ${devCat === p ? 'active' : ''}" data-dcat="${p}">${escHtml(nomeCat(p))} <span>${cont[p]}</span></button>`)).join('');
+
+  const lista = busca.filter(r => !devCat || pref(r.equipamento) === devCat)
+    .sort((a, b) => diasEmUso(b.data_saida) - diasEmUso(a.data_saida) || a.equipamento.localeCompare(b.equipamento, 'pt-BR', { numeric: true }));
+  if (!lista.length) { list.innerHTML = `<div class="empty">${emUso.length ? 'Nenhum equipamento em campo encontrado.' : 'Nenhum equipamento em campo no momento.'}</div>`; return; }
+  list.innerHTML = lista.map(r => {
+    const dias = diasEmUso(r.data_saida), atraso = dias > 5;
+    return `<button class="qa-card st-${atraso ? 'atraso' : 'campo'}" data-dev="${r.id}" title="${escHtml(`${r.tecnico} · ${r.projeto || 'sem OS'} · saída ${formatDate(r.data_saida)} — clique para devolver`)}">
+      <div class="qa-top"><span class="qa-code">${escHtml(r.equipamento)}</span><span class="qa-dot"></span></div>
+      <div class="qa-sub">${escHtml(r.tecnico || '—')} · ${escHtml(r.projeto || 'sem OS')}</div>
+      <div class="qa-sub">Saída ${formatDate(r.data_saida)}${r.issak ? ' · lib. ' + escHtml(r.issak) : ''}</div>
+      <div class="qa-status">Em campo · ${dias} dia${dias !== 1 ? 's' : ''}</div>
+    </button>`;
+  }).join('');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('painel-status').addEventListener('click', e => {
     const b = e.target.closest('[data-pst]'); if (!b) return;
@@ -79,7 +112,31 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('painel-grid').addEventListener('click', e => {
     const c = e.target.closest('[data-cod]'); if (c) abrirAcaoEquip(c.dataset.cod);
   });
+  // Devolução: legenda, chips e grade de cartões (montados aqui para não mexer no index.html)
+  const dev = document.getElementById('dev-list');
+  if (dev) {
+    dev.classList.add('qa-grid');
+    const titulo = dev.parentElement.querySelector('.card-title');
+    if (titulo) {
+      const row = document.createElement('div');
+      row.className = 'card-title-row';
+      titulo.style.marginBottom = '0';
+      titulo.replaceWith(row);
+      row.appendChild(titulo);
+      row.insertAdjacentHTML('beforeend', '<div class="qa-legend"><span><i class="dot campo"></i>Em campo</span><span><i class="dot atraso"></i>+5 dias</span></div>');
+      row.insertAdjacentHTML('afterend', '<p class="card-hint">Clique no equipamento para registrar a devolução. Os que estão há mais tempo em campo aparecem primeiro.</p>');
+    }
+    dev.insertAdjacentHTML('beforebegin', '<div class="cat-chips" id="dev-cats"></div>');
+    document.getElementById('dev-cats').addEventListener('click', e => {
+      const b = e.target.closest('[data-dcat]'); if (!b) return;
+      devCat = b.dataset.dcat; filtrarEmUso();
+    });
+    dev.addEventListener('click', e => {
+      const c = e.target.closest('[data-dev]'); if (c) abrirModalDevolucao(Number(c.dataset.dev));
+    });
+  }
+
   const css = document.createElement('style');
-  css.textContent = `#painel-status{margin-bottom:6px}#painel-cats{margin-bottom:12px}#painel-grid .qa-card{min-height:64px}`;
+  css.textContent = `#painel-status{margin-bottom:6px}#painel-cats{margin-bottom:12px}#painel-grid .qa-card{min-height:64px}#dev-cats{margin-bottom:12px}#dev-list .qa-card{min-height:78px}`;
   document.head.appendChild(css);
 });
