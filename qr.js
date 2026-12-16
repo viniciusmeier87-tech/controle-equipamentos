@@ -110,6 +110,8 @@ function renderLeitor() {
     <div class="stat"><div class="stat-label">Calib. vencida</div><div class="stat-value ${n('vencido') ? 'red' : ''}">${n('vencido')}</div></div>
   `;
 
+  // A grade "Acesso rápido" foi retirada da aba Leitor QR (a mesma visão está no Painel)
+  if (!document.getElementById('leitor-grid')) return;
   chipsCategoria('leitor-cats', leitorFiltroCat, 'setLeitorCat');
 
   const lista = equipamentos
