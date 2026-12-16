@@ -107,24 +107,46 @@ function infoEquip() {
   const e = equipamentos.find(x => x.codigo === $m('mp-equip').value);
   $m('mp-equip-info').textContent = e ? [e.modelo, e.numero_serie && 'Série ' + e.numero_serie, 'Calibração: ' + calibracaoLabel(e.validade_calibracao)].filter(Boolean).join(' · ') : '';
 }
+function renderStatsMp(cheios) {
+  const el = $m('mp-stats'); if (!el) return;
+  const est = cheios.filter(l => estab(l.rows)?.ok).length;
+  const sel = cheios.filter(l => l.on);
+  const comOS = sel.filter(l => l.os).length;
+  const nOS = new Set(sel.map(l => l.os).filter(Boolean)).size;
+  el.innerHTML = `
+    <div class="stat"><div class="stat-label">Poços lidos</div><div class="stat-value">${cheios.length}</div></div>
+    <div class="stat"><div class="stat-label">Leituras</div><div class="stat-value blue">${cheios.reduce((t, l) => t + l.rows.length, 0)}</div></div>
+    <div class="stat"><div class="stat-label">Estabilizados</div><div class="stat-value ${est === cheios.length && est ? 'green' : 'amber'}">${est}/${cheios.length}</div></div>
+    <div class="stat"><div class="stat-label">Com OS definida</div><div class="stat-value ${comOS === sel.length && sel.length ? 'green' : sel.length ? 'red' : ''}">${comOS}/${sel.length}</div></div>
+    <div class="stat"><div class="stat-label">Pastas de OS</div><div class="stat-value">${nOS}</div></div>`;
+}
 function renderLotes() {
   const el = $m('mp-lotes'), cheios = lotes.filter(l => l.rows.length);
-  if (!cheios.length) { el.innerHTML = `<div class="empty">${lotes.length ? 'Os arquivos abertos não têm leituras.' : 'Nenhum arquivo aberto.'}</div>`; atualizarBotoes(); return; }
+  renderStatsMp(cheios);
+  if (!cheios.length) { el.className = ''; el.innerHTML = `<div class="empty">${lotes.length ? 'Os arquivos abertos não têm leituras.' : 'Nenhum arquivo aberto.'}</div>`; atualizarBotoes(); return; }
+  el.className = 'qa-grid mp-grid';
   const eq = equipamentos.find(x => x.codigo === $m('mp-equip').value);
   const opts = sel => '<option value="">— escolher OS —</option>' + pastasOS.map(d => `<option${d === sel ? ' selected' : ''}>${esc(d)}</option>`).join('') + (sel && !pastasOS.includes(sel) ? `<option selected>${esc(sel)}</option>` : '');
-  el.innerHTML = `<table class="records-table"><thead><tr><th></th><th>Poço</th><th>Data</th><th>Horário</th><th>Leit.</th><th>Estabilização</th><th>Técnico</th><th>OS</th></tr></thead><tbody>${cheios.map((l, i) => {
+  el.innerHTML = cheios.map((l, i) => {
     const s = estab(l.rows), d0 = l.rows[0].d, d1 = l.rows[l.rows.length - 1].d, dia = iso(d0);
     const venc = eq?.validade_calibracao && eq.validade_calibracao < dia;
-    const st = s ? (s.ok ? '<span class="badge devolvido">Estabilizado</span>' : '<span class="badge atraso">Não estabilizou</span>') : '<span class="badge atraso">&lt; 3 leituras</span>';
+    const cls = !l.on ? 'st-off' : (venc || !s) ? 'st-vencido' : s.ok ? 'st-disponivel' : 'st-atraso';
+    const st = s ? (s.ok ? 'Estabilizado' : 'Não estabilizou') : 'Menos de 3 leituras';
     const reg = l.reg ? `<div class="mp-sub">Saída: ${esc(l.reg.projeto || 'sem projeto')}</div>` : ($m('mp-equip').value ? '<div class="mp-alerta">Sem registro de saída deste MP na data</div>' : '');
+    const v = vals(l.rows[l.rows.length - 1]);
     const tb = l.rows.map((r, k) => { const v = vals(r), ult = k >= l.rows.length - 3, x = f => ult && s && s.f[f] ? ' mp-x' : '';
       return `<tr><td>${fh(r.d)}</td><td class="mp-n${x('t')}">${nf(v.t,2)}</td><td class="mp-n${x('ph')}">${nf(v.ph,2)}</td><td class="mp-n${x('orp')}">${nf(v.orp,1)}</td><td class="mp-n${x('ec')}">${v.ec}</td></tr>`; }).join('');
-    return `<tr><td><input type="checkbox" data-on="${i}"${l.on ? ' checked' : ''} aria-label="Incluir ${esc(l.poco)}"></td>
-<td><b>${esc(l.poco || '(sem nome)')}</b><div class="mp-sub">${esc(l.arquivo)}</div></td>
-<td>${fd(d0)}${venc ? '<div class="mp-alerta">Calibração vencida</div>' : ''}</td><td>${fh(d0).slice(0,5)}–${fh(d1).slice(0,5)}</td><td class="mp-n">${l.rows.length}</td><td>${st}</td>
-<td><input type="text" data-tec="${i}" value="${esc(l.tec)}"></td><td><select data-os="${i}">${opts(l.os)}</select>${reg}</td></tr>
-<tr class="mp-inner"><td></td><td colspan="7"><details><summary>Ver leituras</summary><table class="records-table"><thead><tr><th>Hora</th><th>Temp (°C)</th><th>pH</th><th>ORP (mV)</th><th>CE (µS/cm)</th></tr></thead><tbody>${tb}</tbody></table></details></td></tr>`;
-  }).join('')}</tbody></table>`;
+    return `<div class="qa-card mp-card ${cls}">
+      <div class="qa-top"><label class="mp-poco"><input type="checkbox" data-on="${i}"${l.on ? ' checked' : ''} aria-label="Incluir ${esc(l.poco)}"> <span class="qa-code">${esc(l.poco || '(sem nome)')}</span></label><span class="qa-dot"></span></div>
+      <div class="qa-sub">${esc(l.arquivo)} · ${fd(d0)} · ${fh(d0).slice(0,5)}–${fh(d1).slice(0,5)} · ${l.rows.length} leituras</div>
+      <div class="mp-ult">Última: <b>${nf(v.t,2)} °C</b> · pH <b>${nf(v.ph,2)}</b> · ORP <b>${nf(v.orp,1)}</b> · CE <b>${v.ec}</b></div>
+      <div class="qa-status">${st}${venc ? ' · calibração vencida' : ''}</div>
+      <label class="mp-campo">Técnico<input type="text" data-tec="${i}" value="${esc(l.tec)}"></label>
+      <label class="mp-campo">OS<select data-os="${i}">${opts(l.os)}</select></label>
+      ${reg}
+      <details><summary>Ver leituras</summary><div class="scroll"><table class="records-table"><thead><tr><th>Hora</th><th>Temp (°C)</th><th>pH</th><th>ORP (mV)</th><th>CE (µS/cm)</th></tr></thead><tbody>${tb}</tbody></table></div></details>
+    </div>`;
+  }).join('');
   atualizarBotoes();
 }
 function atualizarBotoes() {
@@ -213,7 +235,7 @@ function iniciar() {
     const t = e.target;
     if (t.dataset.on)  cheios()[+t.dataset.on].on = t.checked;
     if (t.dataset.os)  { const l = cheios()[+t.dataset.os]; l.os = t.value; l.osManual = true; }
-    atualizarBotoes();
+    if (t.dataset.on || t.dataset.os) renderLotes(); else atualizarBotoes();
   });
   lt.addEventListener('input', e => { const t = e.target; if (t.dataset.tec) { const l = cheios()[+t.dataset.tec]; l.tec = t.value; l.tecManual = true; } });
   restaurarPasta();
@@ -233,15 +255,26 @@ css.textContent = `
 #mp-lotes .records-table td{white-space:nowrap}
 #mp-lotes .records-table td.mp-n{text-align:right;font-variant-numeric:tabular-nums}
 #mp-lotes .records-table td.mp-x{color:var(--red);font-weight:700}
-#mp-lotes select{max-width:22em}
-#mp-lotes input[type=text]{width:9em}
 #mp-lotes .mp-inner td{background:var(--gray-50)}
 #mp-lotes details summary{cursor:pointer;font-size:11px;color:var(--gray-500)}
 .mp-sub{font-size:11px;color:var(--gray-500);white-space:normal}
 .mp-alerta{font-size:11px;color:var(--red);white-space:normal}
 #mp-log{margin-top:10px;font-size:13px}
 #mp-log .ok{color:var(--green)}#mp-log .bad{color:var(--red)}
-#sec-dadosmp .btn:disabled{opacity:.45;cursor:default}`;
+#sec-dadosmp .btn:disabled{opacity:.45;cursor:default}
+.mp-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.mp-card{cursor:default;gap:5px}
+.mp-card:hover{transform:none}
+.mp-card.st-off{opacity:.55}
+.mp-card.st-off .qa-status{color:var(--gray-500)}
+.mp-card.st-off .qa-dot{background:var(--gray-300)}
+.mp-card.st-disponivel .qa-status{color:var(--green)}
+.mp-poco{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.mp-ult{font-size:11px;color:var(--gray-600)}
+.mp-campo{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--gray-500)}
+.mp-campo input,.mp-campo select{width:100%;max-width:none;font-size:12px;padding:5px 7px}
+.mp-card details summary{cursor:pointer;font-size:11px;color:var(--gray-500)}
+.mp-card .records-table td{padding:4px 6px}`;
 document.head.appendChild(css);
 
 // Renderiza a aba quando ela estiver ativa (sem alterar o app.js)
