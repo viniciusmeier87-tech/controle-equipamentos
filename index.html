@@ -101,19 +101,23 @@
   <!-- PAINEL -->
   <section id="sec-dashboard" class="section active" role="tabpanel">
     <div class="stats" id="stats-cards"></div>
-    <div id="alerta-calibracao" class="card alerta-card" style="display:none;">
-      <div class="card-title" style="color:var(--red);">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        Alertas
-      </div>
-      <div id="alerta-list"></div>
-    </div>
     <div class="card">
-      <div class="card-title">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        Equipamentos em uso
+      <div class="card-title-row">
+        <div class="card-title" style="margin-bottom:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          Situação dos equipamentos
+        </div>
+        <div class="qa-legend">
+          <span><i class="dot disponivel"></i>Disponível</span>
+          <span><i class="dot campo"></i>Em campo</span>
+          <span><i class="dot atraso"></i>+5 dias</span>
+          <span><i class="dot vencido"></i>Calib. vencida</span>
+        </div>
       </div>
-      <div id="em-uso-list"></div>
+      <p class="card-hint">Clique no equipamento para registrar a devolução (em campo) ou a saída (disponível).</p>
+      <div class="cat-chips" id="painel-status"></div>
+      <div class="cat-chips" id="painel-cats"></div>
+      <div class="qa-grid" id="painel-grid"></div>
     </div>
   </section>
 
@@ -274,9 +278,9 @@
           </select>
         </div>
         <div class="form-group full">
-          <label for="s-projeto">Projeto / local <span class="req">*</span></label>
-          <input type="text" id="s-projeto" placeholder="OS 4659 - Nome do projeto ou local" />
-          <span class="field-hint">Comece pelo número da OS: assim os dados do MP vão direto para a pasta certa.</span>
+          <label for="s-projeto">Número da OS <span class="req">*</span></label>
+          <input type="text" id="s-projeto" inputmode="numeric" autocomplete="off" placeholder="Ex.: 4659" />
+          <span class="field-hint">Só o número. O registro fica como "OS 4659" e os dados do MP vão direto para a pasta dessa OS.</span>
         </div>
       </div>
       <div class="btn-row">
@@ -643,7 +647,22 @@
 <script src="qrcode-generator.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="app.js"></script>
+<script>
+  // Aba Saída: o campo "Número da OS" grava "OS 4659" no projeto do registro
+  (function () {
+    const inp = document.getElementById('s-projeto');
+    const numeroOS = () => (inp.value.match(/\d+/) || [''])[0];
+    const _registrarSaida = registrarSaida;
+    registrarSaida = function () {
+      const n = numeroOS();
+      if (!n) { inp.classList.add('error-field'); showToast('Informe o número da OS.', true); return; }
+      inp.value = 'OS ' + n;
+      return _registrarSaida();
+    };
+  })();
+</script>
 <script src="historico.js"></script>
+<script src="painel.js"></script>
 <script src="mp.js"></script>
 <script src="qr.js"></script>
 <script src="admin.js"></script>
