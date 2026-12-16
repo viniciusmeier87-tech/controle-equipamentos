@@ -87,6 +87,10 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
         Etiquetas
       </button>
+      <button class="tab" role="tab" data-tab="dadosmp" onclick="setTab('dadosmp')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+        Dados MP
+      </button>
       <button class="tab" role="tab" data-tab="cadastro" onclick="setTab('cadastro')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         Cadastros
@@ -188,6 +192,60 @@
     </div>
   </section>
 
+  <!-- DADOS DO MULTIPARÂMETRO (HI98194) -->
+  <section id="sec-dadosmp" class="section" role="tabpanel">
+    <div class="card">
+      <div class="card-title">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+        Baixar dados do multiparâmetro (HI98194)
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="mp-files">Arquivos .LOG do MP <span class="req">*</span></label>
+          <input type="file" id="mp-files" multiple accept=".LOG,.log" />
+          <span class="field-hint">Ligue o MP no USB. Ele aparece como uma unidade (ex.: D:). Selecione todos os arquivos .LOG.</span>
+        </div>
+        <div class="form-group">
+          <label for="mp-equip">Equipamento <span class="req">*</span></label>
+          <select id="mp-equip"></select>
+          <span class="field-hint" id="mp-equip-info"></span>
+        </div>
+        <div class="form-group full">
+          <label>Pasta "OS e Relatórios" <span class="req">*</span></label>
+          <div class="mp-pasta-row">
+            <button class="btn secondary small" id="mp-btn-pasta" type="button">Escolher pasta</button>
+            <span class="field-hint" id="mp-pasta-info">Éllu Ambiental - Documentos › Projetos › OS e Relatórios. Fica memorizada neste computador.</span>
+          </div>
+        </div>
+      </div>
+      <details class="mp-config">
+        <summary>Configurações</summary>
+        <div class="form-grid" style="margin-top:10px">
+          <div class="form-group"><label for="mp-sub">Subpasta dentro da OS</label><input type="text" id="mp-sub" value="Dados MP" /></div>
+          <div class="form-group"><label for="mp-tc">Coef. temp. CE (%/°C) · Temp. referência (°C)</label>
+            <div class="mp-pasta-row"><input type="text" id="mp-tc" value="1,90" style="width:6em" /><input type="text" id="mp-tr" value="25" style="width:5em" /></div></div>
+          <div class="form-group full"><label>Critério de estabilização (diferença máx. entre as 3 últimas leituras)</label>
+            <div class="mp-pasta-row">
+              <span>Temp. ±</span><input type="text" id="mp-cT" value="0,5" style="width:4.5em" />
+              <span>pH ±</span><input type="text" id="mp-cP" value="0,2" style="width:4.5em" />
+              <span>ORP ±</span><input type="text" id="mp-cO" value="20" style="width:4.5em" />
+              <span>CE ± %</span><input type="text" id="mp-cE" value="5" style="width:4.5em" />
+            </div></div>
+        </div>
+      </details>
+    </div>
+    <div class="card">
+      <div class="card-title">Lotes (um por poço)</div>
+      <div class="table-wrap" id="mp-lotes"><div class="empty">Nenhum arquivo aberto.</div></div>
+      <div class="btn-row">
+        <button class="btn primary" id="mp-btn-salvar" type="button" disabled>Salvar nas pastas das OS</button>
+        <button class="btn secondary" id="mp-btn-baixar" type="button" disabled>Só baixar a planilha</button>
+      </div>
+      <div id="mp-log"></div>
+      <span class="field-hint">pH, ORP e CE convertidos como no software HI9298194; temperatura com diferença de até 0,01 °C por arredondamento. OD ainda não é lido.</span>
+    </div>
+  </section>
+
   <!-- SAÍDA -->
   <section id="sec-saida" class="section" role="tabpanel">
     <div class="card">
@@ -217,7 +275,8 @@
         </div>
         <div class="form-group full">
           <label for="s-projeto">Projeto / local <span class="req">*</span></label>
-          <input type="text" id="s-projeto" placeholder="Nome do projeto ou local de aplicação" />
+          <input type="text" id="s-projeto" placeholder="OS 4659 - Nome do projeto ou local" />
+          <span class="field-hint">Comece pelo número da OS: assim os dados do MP vão direto para a pasta certa.</span>
         </div>
       </div>
       <div class="btn-row">
@@ -244,35 +303,35 @@
 
   <!-- HISTÓRICO -->
   <section id="sec-historico" class="section" role="tabpanel">
-    <div class="card" style="margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:none;">
+    <div class="card hist-top">
+      <div class="hist-status" id="hist-status" role="group" aria-label="Filtrar por status"></div>
       <div class="filter-row">
         <div class="search-bar" style="flex:1;min-width:200px;margin-bottom:0;">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-          <input type="text" id="hist-search" placeholder="Buscar..." oninput="renderHistorico()" />
+          <input type="text" id="hist-search" placeholder="Buscar equipamento, OS, projeto ou técnico..." oninput="renderHistorico()" />
         </div>
-        <select id="filt-status" onchange="renderHistorico()">
-          <option value="">Todos os status</option>
-          <option value="Em uso">Em uso</option>
-          <option value="Devolvido">Devolvido</option>
-          <option value="Em atraso">Em atraso</option>
-        </select>
         <select id="filt-equip" onchange="renderHistorico()"><option value="">Todos equipamentos</option></select>
         <select id="filt-tecnico" onchange="renderHistorico()"><option value="">Todos técnicos</option></select>
+        <label class="hist-periodo">De <input type="date" id="hist-de" onchange="renderHistorico()" /></label>
+        <label class="hist-periodo">até <input type="date" id="hist-ate" onchange="renderHistorico()" /></label>
+        <button class="btn ghost small" id="hist-limpar" onclick="limparFiltrosHistorico()" style="display:none;">Limpar filtros</button>
         <button class="btn secondary small" onclick="exportarCSV()">Exportar CSV</button>
       </div>
+      <div class="hist-contagem" id="hist-contagem"></div>
     </div>
     <div class="card table-card">
       <div class="table-wrap" id="hist-table-wrap">
-        <table class="records-table" id="hist-table">
-          <colgroup>
-            <col style="width:8%"><col style="width:9%"><col style="width:7%"><col style="width:7%">
-            <col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:4%">
-            <col style="width:8%"><col style="width:14%"><col style="width:8%"><col style="width:10%">
-          </colgroup>
+        <table class="records-table hist-table" id="hist-table">
           <thead>
             <tr>
-              <th>Equipamento</th><th>Projeto</th><th>Técnico</th><th>Responsável</th><th>Resp. Recebimento</th>
-              <th>Saída</th><th>Devolução</th><th>Dias</th><th>Checklist</th><th>Ensaios</th><th>Status</th><th></th>
+              <th data-sort="equipamento">Equipamento</th>
+              <th data-sort="projeto">Projeto / OS</th>
+              <th data-sort="tecnico">Técnico</th>
+              <th data-sort="data_saida">Saída</th>
+              <th data-sort="data_retorno">Devolução</th>
+              <th data-sort="dias">Dias</th>
+              <th data-sort="status">Status</th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="hist-tbody"></tbody>
@@ -582,7 +641,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="html5-qrcode.min.js"></script>
 <script src="qrcode-generator.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="app.js"></script>
+<script src="historico.js"></script>
+<script src="mp.js"></script>
 <script src="qr.js"></script>
 <script src="admin.js"></script>
 <script>
