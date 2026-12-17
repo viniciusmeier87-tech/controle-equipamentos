@@ -9,6 +9,7 @@ let histSort   = { campo: 'data_saida', dir: -1 };
 const histAbertos = new Set();             // ids com detalhes expandidos
 
 const histEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const histSemOS = r => !r.projeto || /^OS a definir$/i.test(r.projeto.trim());
 const histDias = r => r.data_retorno ? diasEmUso(r.data_saida, r.data_retorno) : diasEmUso(r.data_saida);
 
 function histFiltrados(ignorarStatus = false) {
@@ -78,7 +79,7 @@ function renderHistorico() {
     const pend = chk && !Object.values(chk).every(v => v.resposta === 'sim');
     const linha = `<tr class="hist-row${aberto ? ' open' : ''}" data-id="${r.id}" tabindex="0" aria-expanded="${aberto}">
       <td><span class="chip">${histEsc(r.equipamento)}</span></td>
-      <td class="hist-proj" title="${histEsc(r.projeto || '')}">${histEsc(r.projeto || '—')}</td>
+      <td class="hist-proj" title="${histEsc(r.projeto || '')}">${histSemOS(r) ? '<span class="hist-semos" title="Clique em ✎ para informar a OS">OS a definir</span>' : histEsc(r.projeto || '—')}</td>
       <td>${histEsc(r.tecnico || '—')}</td>
       <td>${formatDate(r.data_saida)}</td>
       <td>${formatDate(r.data_retorno)}</td>
@@ -115,7 +116,7 @@ function histModalEdicao() {
       <div class="modal-equip" id="he-info"></div>
       <div class="form-group" style="margin-top:1rem;"><label for="he-equip">Equipamento <span class="req">*</span></label><select id="he-equip"></select></div>
       <div class="form-group" style="margin-top:10px;"><label for="he-projeto">Projeto / OS <span class="req">*</span></label>
-        <input type="text" id="he-projeto" placeholder="OS 4659 - Nome do projeto ou local" />
+        <input type="text" id="he-projeto" placeholder="4659 ou OS 4659 - Nome do projeto" />
         <span class="field-hint">Comece pelo número da OS: assim os dados do MP vão para a pasta certa.</span></div>
       <div class="modal-error" id="he-erro" style="display:none;"></div>
     </div>
@@ -137,7 +138,7 @@ function abrirEdicaoHistorico(id) {
   if (!cods.includes(r.equipamento)) cods.push(r.equipamento);
   cods.sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
   ov.querySelector('#he-equip').innerHTML = cods.map(c => `<option${c === r.equipamento ? ' selected' : ''}>${histEsc(c)}</option>`).join('');
-  ov.querySelector('#he-projeto').value = r.projeto || '';
+  ov.querySelector('#he-projeto').value = histSemOS(r) ? '' : (r.projeto || '');
   ov.querySelector('#he-erro').style.display = 'none';
   ov.classList.add('open');
   setTimeout(() => ov.querySelector('#he-projeto').focus(), 50);
@@ -151,7 +152,8 @@ async function salvarEdicaoHistorico() {
   const r = records.find(x => x.id === histEditId); if (!r) return;
   const ov = document.getElementById('hist-edit-overlay');
   const equip = ov.querySelector('#he-equip').value;
-  const projeto = ov.querySelector('#he-projeto').value.trim();
+  let projeto = ov.querySelector('#he-projeto').value.trim();
+  if (/^\d{3,5}$/.test(projeto)) projeto = 'OS ' + projeto;   // só o número → "OS 4659"
   const erro = msg => { const el = ov.querySelector('#he-erro'); el.textContent = msg; el.style.display = 'block'; };
   if (!projeto) { erro('Informe o projeto / OS.'); return; }
   if (equip === r.equipamento && projeto === (r.projeto || '')) { fecharEdicaoHistorico(); return; }
@@ -191,7 +193,7 @@ function exportarCSV() {
       .map(v => `"${String(v).replace(/"/g, '""')}"`).join(';');
   });
   const csv  = [header.join(';'), ...rows].join('\n');
-  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a'); a.href = url; a.download = `historico_equipamentos_${today()}.csv`; a.click();
   URL.revokeObjectURL(url);
@@ -259,6 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
 .hist-seta{display:inline-block;color:var(--gray-300);font-size:18px;line-height:1;transition:transform .15s}
 .hist-row.open .hist-seta{transform:rotate(90deg);color:var(--blue)}
 .hist-pend{color:var(--amber);font-weight:700}
+.hist-semos{display:inline-block;font-size:11px;font-weight:700;color:var(--amber);background:var(--amber-light,#fef3c7);border-radius:10px;padding:2px 8px}
 .hist-det td{background:var(--gray-50);padding:12px 16px 16px!important;white-space:normal!important}
 .hist-det-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 20px}
 .hist-det-grid span{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--gray-400);margin-bottom:3px}

@@ -483,11 +483,11 @@
           </select>
         </div>
         <div class="form-group">
-          <label for="s-projeto">Número da OS <span class="req">*</span></label>
-          <input type="text" id="s-projeto" inputmode="numeric" autocomplete="off" placeholder="Ex.: 4659" />
+          <label for="s-projeto">Número da OS</label>
+          <input type="text" id="s-projeto" inputmode="numeric" autocomplete="off" placeholder="Ex.: 4659 (opcional)" />
         </div>
       </div>
-      <span class="field-hint">Só o número. O registro fica como "OS 4659" e os dados do MP vão direto para a pasta dessa OS.</span>
+      <span class="field-hint">Só o número: o registro fica como "OS 4659" e os dados do MP vão direto para a pasta dessa OS. Se ainda não souber, deixe em branco: fica "OS a definir" e você corrige depois no Histórico (✎).</span>
     </div>
     <div class="modal-footer">
       <button class="btn secondary" type="button" onclick="fecharSaidaManual()">Cancelar</button>
@@ -664,11 +664,10 @@
     const _registrarSaida = registrarSaida;
     registrarSaida = function () {
       const n = numeroOS();
-      if (!n) { inp.classList.add('error-field'); showToast('Informe o número da OS.', true); return; }
-      inp.value = 'OS ' + n;
+      inp.value = n ? 'OS ' + n : 'OS a definir';
       const antes = records.length;
       return Promise.resolve(_registrarSaida()).then(r => {
-        if (records.length > antes) fecharSaidaManual(); else if (inp.value === 'OS ' + n) inp.value = n;
+        if (records.length > antes) fecharSaidaManual(); else inp.value = n;
         return r;
       });
     };
